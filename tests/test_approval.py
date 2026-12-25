@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from faultline import approval, remediation
 from tests.helpers import FolderCase
@@ -152,7 +152,10 @@ class CliTest(FolderCase):
         self.assertEqual(pkg["decision"]["state"], "pending")
 
         said = self.root.parent / "decision.json"
-        said.write_text(json.dumps(decision(change_id=pkg["change_id"], decided_at="2026-12-25T13:00:00Z")), "utf-8")
+        # Relative to now, because the package is written with the real clock: a fixed date here turns
+        # into "the decision is dated before the package" the moment the calendar passes it.
+        later = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        said.write_text(json.dumps(decision(change_id=pkg["change_id"], decided_at=later)), "utf-8")
         done = self.run_cli("remediate", self.root, "--out", out, "--decision", said)
         self.assertEqual(done.returncode, 0, done.stderr)
         rec = json.loads((folder / "approval-record.json").read_text("utf-8"))
