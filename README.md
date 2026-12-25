@@ -108,6 +108,7 @@ To try it, install [Ollama](https://ollama.com), then run `ollama pull qwen3:4b`
 
 - Tested only on Windows 11 with Python 3.12.10. The code is meant to run on Linux and macOS, but nobody has tried it there.
 - A log of 300,000 lines took 37 seconds.
+- A planted attribution is outvoted when the evidence contradicts it, but reading is not perfect: in one of the four planted incidents it missed the `OSError` line that named the cause.
 - It finds causes that leave a trace in what it is given. It cannot query a live platform.
 - It does not add up usage across clients that share a key, or notice that a monitor's clock is wrong. Both are misses in the final set.
 
