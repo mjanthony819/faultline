@@ -168,3 +168,77 @@ hash, so editing it after a decision voids the decision like any other edit.
 Seven tests cover it, in `tests/test_remediation.py`: below the bar, at the bar, with no confidence at all,
 a false alarm at low confidence still closing as no change, the gaps naming both the report's items and the
 plan's own need, and the change number being named when the diff was not cited.
+
+## The second half, scored on the axes it is judged on
+
+Level 1 is scored on verdict, failure domain and root cause. None of those say whether the change the
+package proposed was the right change, and nobody had measured that. `lab/level2.py` scores it on the
+same incidents, against a key written from how each incident was broken, never from what the agent
+produced. The key says three things per incident: the kinds of recommendation that would fix it, the
+thing a person would have to touch (a change number, a field, a version, a file), and the assets the
+incident reaches where the folder states them.
+
+**This is a re-scoring of existing sets with the agent as it is now, so it is not blind.** The fifth set
+was the headline blind set and has been used to improve the agent since; the sixth set was written by
+hand for Level 2.
+
+| Axis | Fifth set | Sixth set | Both | Over |
+|---|---|---|---|---|
+| Kind of change | 11/15 | 3/6 | **14/21** | every incident |
+| The thing to touch is named | 10/15 | 3/6 | **13/21** | every incident |
+| Blast radius | 5/6 | 1/1 | **6/7** | the incidents where a change was proposed and the folder states dependencies |
+| A check that would catch it | 4/7 | 1/1 | **5/8** | the incidents where a change was proposed |
+| Rollback | 7/7 | 1/1 | **8/8** | the incidents where a change was proposed |
+| Acted below the 55% bar | 0 | 0 | **0** | lower is better |
+
+### The baselines, on the same incidents
+
+| Rule | Verdict right | Kind of change right | Names the right thing |
+|---|---|---|---|
+| Always: real incident | 17/21 (13/15 on the fifth set) | n/a | n/a |
+| Always: false alarm | 2/21 | n/a | n/a |
+| Always: blame the latest change | n/a | 8/21 | 3/21 |
+| FaultLine | 14/15 on the fifth set (blind) | 14/21 | 13/21 |
+
+Two things this says that the headline numbers do not:
+
+- **"Always say real incident" is worth 13/15 on the final set.** The blind 14/15 is one incident better
+  than a rule that does no work at all. The verdict number is not the achievement; the achievement is
+  the other axes, where the same do-nothing rule scores 8/21 on the kind of change and 3/21 on naming
+  the thing to touch.
+- **Where the second half is weak is the kind of change and the name.** 14/21 and 13/21 are honest
+  numbers on incidents that were not written for it.
+
+### Every miss
+
+| Incident | The package said | The key wants | The thing to touch |
+|---|---|---|---|
+| `fifth-lab-02-rows` | `collect_evidence` | `revert_change` | named, but no change proposed (cause at 28%) |
+| `fifth-hand-03-orders` | `collect_evidence` | `revert_change` | named, but no change proposed (cause at 37%) |
+| `fifth-hand-05-labels` | `collect_evidence` | `use_new_credential` | not named (cause at 43%) |
+| `fifth-hand-01-rollup` | `restart_step` | `restart_step` | not named: the backfill is in the folder and the plan does not say it |
+| `fifth-hand-02-cod` | `align_contract` | `align_contract` | not named: the plan says "the field that changed" instead of `sub_hub` |
+| `fifth-hand-07-geo` | `restart_step` | `use_new_credential` or `restart_step` | not named: `address-cleanup` is in the folder and the plan does not say it |
+| `fifth-hand-10-rates` | `none` | `restore_check`, `restore_threshold` or `no_change` | not named: the monitor's time zone is the answer and the plan says no cause |
+| `sixth-hand-02-clock` | `no_change` | `revert_change`, `restore_check` or `restore_threshold` | not named |
+| `sixth-hand-03-twice` | `restart_step` | `revert_change` | not named: `visibility_timeout_s` is in the change request |
+| `sixth-hand-04-egress` | `none` | `revert_change` | not named: the firewall patch is the best lead and the plan stops |
+
+Three of the ten are the bar doing its job: the cause was right and named, and the package declined to
+act on it at 28%, 37% and 43%. Two more are the honest consequence of a cause the evidence does not
+establish. The rest are naming: the plan knows the field or the change and describes it instead of
+quoting it. That is the next fix, and it is in the same family as the identifier-printing fix that was
+already made for the report.
+
+### What these numbers do not measure
+
+- **Rollback is 8/8 because the template builds it.** It is a check that the plan carries a way back, not
+  evidence that the way back is right.
+- **A check only counts if it names the number that alerted.** Three of the eight incidents where a change
+  was proposed have alerts with no number in them at all (`hub_rollup has not finished`,
+  `label-sync failed`), so no check could name one and those three count as misses.
+- The key is one author's reading of how each incident was broken. Where more than one action would fix
+  it, the key lists the alternatives it accepts, and the alternatives were written down before the run.
+
+To reproduce: `python -m faultline remediate incidents/fifth-* incidents/sixth-*` and then
+`python -c "from lab.level2 import score, table; print(table(score(...)))"`, or read `lab/level2.py`.
