@@ -138,3 +138,76 @@ class CitationTest(unittest.TestCase):
 
     def test_the_plan_is_json_serialisable(self):
         json.dumps(remediation.build(report()))
+
+
+class BarTest(unittest.TestCase):
+    """A weak cause does not get a change to a platform. It gets a list of what to collect."""
+
+    def weak(self, confidence):
+        return report(root_cause={"statement": "A change caused this. In parcelflow/ingest.py, `if len(items) < 3:` became `if len(items) <= 3:` (abc1234)",
+                                  "ref": "abc1234", "type": "change", "time": "2026-12-10T12:00:00Z",
+                                  "confidence": confidence, "level": "low", "evidence": ["E2"]},
+                      missing_evidence=["No commit history was handed over."])
+
+    def test_a_cause_below_the_bar_collects_evidence_instead_of_acting(self):
+        plan = remediation.build(self.weak(0.31))
+        self.assertEqual(plan["kind"], "collect_evidence")
+        self.assertEqual(plan["would_be"]["kind"], "revert_change")
+        self.assertIn("abc1234", plan["would_be"]["first_step"])
+        self.assertIn("31%", plan["would_be"]["why_not_yet"])
+        self.assertTrue(all(step.startswith("Collect: ") for step in plan["change"]["do"][:2]))
+        self.assertIn("nothing to undo", plan["rollback"]["time"])
+        self.assertFalse(plan["applied"])
+
+    def test_the_bar_is_a_setting_and_a_cause_at_or_above_it_still_acts(self):
+        self.assertEqual(remediation.CHANGE_AT, 0.55)
+        self.assertEqual(remediation.build(self.weak(0.55))["kind"], "revert_change")
+        self.assertEqual(remediation.build(self.weak(0.86))["kind"], "revert_change")
+
+    def test_the_gaps_it_names_include_the_report_s_own_and_what_this_plan_needed(self):
+        r = self.weak(0.2)
+        r["evidence"]["E2"] = {"source": "change_requests.yaml", "locator": "L1", "quote": "- number: CHG0091\n  summary: Save cost"}
+        r["root_cause"]["ref"] = "CHG0091"
+        plan = remediation.build(r)
+        collected = " ".join(plan["change"]["do"])
+        self.assertIn("No commit history was handed over", collected)
+        self.assertIn("value the change replaced", collected)
+        self.assertIn("second source", collected)
+
+    def test_a_change_with_no_confidence_at_all_is_not_acted_on(self):
+        r = self.weak(0.9)
+        r["root_cause"]["confidence"] = None
+        self.assertEqual(remediation.build(r)["kind"], "collect_evidence")
+
+    def test_a_false_alarm_is_still_no_change_even_at_low_confidence(self):
+        plan = remediation.build(report(verdict={"decision": "false_alarm", "kind": "incident", "confidence": 0.5, "reasons": []},
+                                       root_cause=None))
+        self.assertEqual(plan["kind"], "no_change")
+
+
+class NamingTest(unittest.TestCase):
+    """When the evidence does not quote the old value, the plan still names the change a person would look up."""
+
+    def test_a_change_request_number_is_named_when_its_diff_was_not_cited(self):
+        r = report(root_cause={"statement": "A change caused this. In infra/eta_train.tf, `machine_type` became `e2-standard-4` (CHG0091)",
+                               "ref": "CHG0091", "type": "change", "time": "2026-12-09T18:00:00Z", "confidence": 0.86,
+                               "level": "high", "evidence": ["E2"]},
+                   evidence={"E1": {"source": "alerts.jsonl", "locator": "L1", "quote": "eta-train took too long"},
+                             "E2": {"source": "change_requests.yaml", "locator": "L1", "quote": "- number: CHG0091"}})
+        plan = remediation.build(r)
+        self.assertEqual(plan["kind"], "revert_change")
+        self.assertIn("CHG0091", plan["change"]["do"][0])
+        self.assertIn("change_requests.yaml", plan["change"]["do"][0])
+
+    def test_a_patch_escaped_inside_json_is_read_as_a_patch(self):
+        quote = ('{"iid": 812, "title": "Simplify plan()", "diff": "--- a/dock_planner/plan.py\\n'
+                 '+++ b/dock_planner/plan.py\\n@@ -29,5 +29,3 @@\\n-    docks = open_docks(hub)\\n-    if not docks:\\n'
+                 '+    return []\\n"}')
+        r = report(root_cause={"statement": "A change caused this. In dock_planner/plan.py, 4 lines became 2 (812)",
+                               "ref": "812", "type": "change", "time": "2026-12-08T06:30:00Z", "confidence": 0.95,
+                               "level": "high", "evidence": ["E2"]},
+                   evidence={"E1": {"source": "alerts.jsonl", "locator": "L1", "quote": "planning failed"},
+                             "E2": {"source": "merged.json", "locator": "#/merge_requests/0", "quote": quote}})
+        plan = remediation.build(r)
+        self.assertIn("docks = open_docks(hub)", plan["change"]["do"][0])
+        self.assertIn("plan.py", plan["change"]["do"][0])
