@@ -1,27 +1,37 @@
 # Declaration
 
-Everything used to build and run the Level 1 submission.
+Everything used to build and run this submission, both levels.
 
 ## At run time
 
 | Item | Value |
 |---|---|
-| Agent version | faultline 0.1.0 |
+| Agent version | faultline 0.2.0 |
 | Language model | **None** in every headline result. A separate test used one; see below. |
 | Tokens | 0 in, 0 out |
-| Tool calls | 1,299 across all 81 lab incidents, 13 to 17 for each |
+| Tool calls | 1,299 across all 81 Level 1 lab incidents, 13 to 17 for each. Each report states its own totals |
 | External services | None. No network access is needed or used. |
 | Paid services | None |
 | Libraries | Python standard library only |
 | Programs | Python 3.12.10, git 2.51.0 |
-| Computer | Windows 11 laptop, 16 GB memory. The agent does not need a graphics card. |
+| Computer | Windows 11 laptop, 16 GB memory for the Level 1 numbers; this Level 2 build was run on Linux. The agent does not need a graphics card. |
 | Randomness | The agent uses none. The same folder gives the same report, apart from the recorded run time. The lab that makes the incidents uses fixed seeds, written in `lab/`. |
 
 The tool calls are the agent's own steps, such as `search_logs` and `test_hypothesis`. Each one is in the incident's `trace.jsonl`, and each report states its own totals.
 
 ## Configuration
 
-All vocabulary, weights and limits are in [`faultline/knowledge.json`](../faultline/knowledge.json), version 1.0. There are no other settings.
+All vocabulary, weights, limits and the Level 2 settings are in [`faultline/knowledge.json`](../faultline/knowledge.json), version 1.0. There are no other settings. [MODELS.md](MODELS.md) lists every one of them, with the prompts, the seeds and the approval rules.
+
+## What Level 2 added
+
+| Item | Value |
+|---|---|
+| New code | `faultline/remediation.py`, `faultline/approval.py`, the `remediate` command |
+| New tests | 31, making 154 in total |
+| Model use in Level 2 | None. The recommendation and the package are rules |
+| Anything applied | Nothing, ever. `approval.apply()` raises and the read-only guard is still on |
+| New lab set | `lab/scenarios_sixth.py`, six incidents written by hand, with their answer keys outside the folders |
 
 ## Optional model
 

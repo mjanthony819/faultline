@@ -1,6 +1,6 @@
 # FaultLine design
 
-Level 1: detection and diagnosis.
+Level 1: detection and diagnosis. Level 2: a change for a person to approve. Section 9 covers the second half; [REMEDIATION.md](REMEDIATION.md) has its detail.
 
 ## 1. The problem
 
@@ -97,3 +97,20 @@ We tested this with a real model, `qwen3:4b`, on 30 incidents. All 30 got the sa
 ## 9. Level 2
 
 Level 2 adds a remediation with its risks and impact, a validation plan, a rollback plan, and an approval package that a person can approve, reject or send back. It will read `diagnosis.json`, which already has the cause, the affected parts and the evidence. FaultLine will still never carry out a change.
+
+## 9. The second half
+
+```
+diagnosis.json
+   -> 10 decide what kind of change the cause calls for  -> 11 read the exact before and after from the evidence
+   -> 12 write the risks, the impact, the checks and the way back  -> 13 bind it all to one change id
+   -> 14 stop for a person  -> 15 record their decision  -> 16 a person applies it
+```
+
+10. **Decide the kind.** The cause's type decides the recommendation: a change is reverted, a rotated credential moves the consumer, a data-contract change is settled at the boundary, an unexplained failure is restarted and nothing else is touched, a moved rule or check is restored, a false alarm changes nothing. There is no branch per incident.
+11. **Read the before and after.** From the change itself: a patch's removed and added lines, a deployment row, or an audit record. If the evidence does not quote the old value, the package says so rather than inventing one.
+12. **Write the four things a person needs.** Risks with likelihood, impact and mitigation. Impact from the dependency graph, the severity and the day the failure started. Checks that use the same metric and limit the alert used. A rollback with its trigger and its time.
+13. **Bind it.** The change id is a hash of the steps, risks, checks and way back. Edit the package after a decision and the decision no longer matches it.
+14. **Stop.** The package ends as pending, and `approval.apply()` exists only to raise.
+15. **Record a decision.** A person writes one file. The gate refuses a mismatched change id, an automated decider, an approval that does not say the risks were read, and a decision dated before the package.
+16. **A person applies it.** An approval produces a change ticket. The guard that makes the agent read-only is still on, so no code path in the project can reach a platform.

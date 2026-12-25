@@ -75,3 +75,43 @@ A larger model might do better. We have not tested one. Every row is in [model_r
 - One answer key was widened after its run. In `third-hand-06-fuel` the key first asked for the error code 410. The agent later named the vendor's shutdown notice instead, which we accept as right. The recorded first run was not changed.
 - For some incidents more than one failure domain is fair. Those keys list each accepted domain, and were written that way before the run.
 - The total that `python run.py` prints covers all 81 incidents: these 75 and the 6 the agent was first built on. It has been improved on all but the last set, so that total shows only that nothing broke.
+
+## The sixth set, written for Level 2
+
+This set is not a blind run and is not the headline number. It was written by hand, after the agent was frozen, so that the remediation half could be shown on incidents the agent was never tuned on, and so that a reader can see what it recommends for failure classes that are new here: a rotated credential, a timezone change in an image, a doubled delivery, an egress rule, a holiday, and a folder with too little in it.
+
+| Incident | Verdict | Domain | Root cause | Recommendation |
+|---|---|---|---|---|
+| `sixth-hand-01-token` | yes | yes | yes | `use_new_credential`, move the job to version 2 |
+| `sixth-hand-02-clock` | NO | NO | NO | `no_change` |
+| `sixth-hand-03-twice` | yes | NO | yes | `restart_step` |
+| `sixth-hand-04-egress` | yes | NO | NO | `none` |
+| `sixth-hand-05-holiday` | yes | yes | yes | `no_change` |
+| `sixth-hand-06-thin` | NO | yes | yes | `none` |
+| **Total** | **4/6** | **3/6** | **4/6** | 2 changes, 2 correctly no change, 2 refused |
+
+### Every miss in the sixth set
+
+| Incident | What went wrong |
+|---|---|
+| `sixth-hand-02-clock` | The new image writes `run_at` in UTC instead of +05:30. The agent called it a false alarm because the loader finished on time, which is half right: the data is fresh and the check misreads it. It should have named the image change. |
+| `sixth-hand-03-twice` | It found the repeated delivery but called it a failure rather than a configuration change, so the recommendation is a restart instead of restoring the visibility timeout. |
+| `sixth-hand-04-egress` | It found the firewall patch as the best lead but did not name it, so no change is recommended and the folder is left for a person. |
+| `sixth-hand-06-thin` | One line of a log and an alert. It called it a real incident when the honest answer is that it cannot be decided. It did correctly refuse to recommend a change. |
+
+## The approval gate, on every incident
+
+Run over the fifth set, which is the headline set:
+
+| | Count |
+|---|---|
+| Incidents diagnosed | 15 |
+| Changes recommended | 13 (revert 5, settle the contract 4, restart 3, move to the new credential 1) |
+| No change recommended | 2, both because no cause was established |
+| Packages awaiting a person | 15 |
+| Changes applied | **0** |
+
+The gate itself is tested rather than asserted: a decision that names a different change, an automated
+decider, an approval that does not say the risks were read, a decision dated before the package, and an
+unknown decision word are all refused, and `approval.apply()` raises if anything calls it. Those are
+`tests/test_approval.py`.
