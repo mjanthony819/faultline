@@ -361,3 +361,58 @@ quietly: the rule first matched "replaced by" as well as "renamed to", which tur
 final set into a follow-the-rename and dropped the fifth and sixth sets from 14/21 to 13/21 on the kind of
 change. The pattern now needs a name on both sides of "renamed to" or "moved to", and a test pins it:
 `test_a_diff_that_says_replaced_by_is_not_a_rename`.
+
+### Tried, measured, and reverted: a setting as a candidate cause
+
+The other three eighth-set misses need the same thing: a *setting* in the folder to be a candidate cause
+(a YAML allow-list whose range the failure contradicts, a quota, a cron field), not only a record of a
+change. A first attempt is recorded here because it did not work, and the honest record of a negative
+result is worth more to the next person than a silent revert.
+
+What was tried: every configuration record that shares a rare word with the failure becomes a candidate,
+scored by how many of those words it shares and whether the failure names its leaf.
+
+What happened, on the eighth set:
+
+| Incident | Before | With the setting candidate |
+|---|---|---|
+| `eighth-lag-rebalance` | the right change (session timeout), 48% | **the wrong setting** (`consumer.group = orders-stream`), and the right change lost |
+| `eighth-allowlist` | no cause | no cause |
+| `eighth-quota` | the failure, not the cause | no cause |
+
+The reason is easy to state: sharing a word is not the same as disagreeing with the failure. The consumer
+group's name appears in both the config and the log because that is what the log is about; the allow-list's
+range does not appear in the failure at all, because the address that was refused is the one *missing* from
+it. A word-overlap test cannot tell those apart.
+
+The change was reverted and the sets are back to the numbers above. What a setting candidate needs is a
+contradiction test per shape - the refused address is not inside the configured range, the used storage is
+above the configured quota, the cron field has no run on the day the table was stale - which is shape
+knowledge, not word overlap. That is the next piece of work, and it belongs in the reader where the shapes
+are already recognised, not in the ranking.
+
+### The second attempt, which worked: contradiction, not word overlap
+
+The negative result above says what a setting candidate needs: a contradiction test per shape. The first
+of those is in, and it is narrow on purpose.
+
+**The shape:** the failure names an address, a setting holds the addresses that are allowed, and the
+address in the failure is not among them. That is checkable with `ipaddress` and it cannot be satisfied by
+sharing a word: the allow-list's range never appears in the failure, because the address that was refused
+is the one missing from it.
+
+| Incident | Before | After |
+|---|---|---|
+| `eighth-allowlist` | no cause named, no change | **`partner_ingest.allowed_cidrs[0] = 10.4.18.0/24` at 71%**, plan `fix_setting` |
+| `eighth-lag-rebalance` | right change at 48% | unchanged: the right change at 48% |
+| Fifth and sixth sets | 14/21 kind, 14/21 naming | **unchanged**, 14/21 and 14/21 |
+
+Eighth set, non-blind after this: kind of change 3/6 → **4/6**, the thing to touch named 2/6 → **3/6**.
+Root cause stays at 2/6 because the statement names the setting and not the address that was refused, and
+the key wants the address or the allow-list by name. That is a fair miss: the report should say
+"10.4.19.7 is not in 10.4.18.0/24", not only which setting disagrees.
+
+The new plan kind is `fix_setting`: the setting is corrected by whoever owns it, through their normal change
+process, and the package still changes nothing itself. Two risks come with it and both are in the package:
+the setting may be shared with another job, and the failure may be a symptom that happens to sit next to a
+setting.
