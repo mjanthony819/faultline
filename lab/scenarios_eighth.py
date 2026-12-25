@@ -31,7 +31,7 @@ def rebalance_loop(w):
 
 
 def weekday_only_schedule(w):
-    """The schedule was narrowed to weekdays. Saturday's run never started."""
+    """The schedule was narrowed to weekdays. The Sunday run never started."""
     log = [f"2026-12-{d:02d}T02:00:03Z INFO scheduler run scheduled__2026-12-{d:02d} started" for d in range(14, 20)]
     log += ["2026-12-20T02:00:03Z INFO scheduler no run due for mart_rollup at this time"]
     w.put("logs/scheduler.log", "\n".join(log) + "\n")
@@ -43,7 +43,7 @@ def weekday_only_schedule(w):
     w.put("alert.json", {"alert": "mart_rollup_row_count_low", "table": "mart.rollup", "metric": "row_count",
                          "observed": 0, "threshold": 1000, "fired_at": "2026-12-20T06:00:00Z", "severity": "high"})
     w.truth({"verdict": "real_incident", "domain": "configuration_change", "root": ["cron", "1-5|weekday"],
-             "summary": "The cron expression was narrowed to Monday to Friday, so Saturday's rollup never ran."})
+             "summary": "The cron expression was narrowed to Monday to Friday, so the Sunday rollup never ran."})
 
 
 def partner_moved_its_address(w):
