@@ -4,7 +4,10 @@ FaultLine investigates one abnormal signal from a data platform. It reads the al
 
 It only reads. It stops at a human decision. When the evidence is weak, it says so and lists what is missing.
 
-Built for the FedEx SMART Center Hackathon, Shaastra 2027, IIT Madras. This is the Level 1 submission: detection and diagnosis. Remediation and the approval package belong to Level 2 and **are not built yet**.
+Built for the FedEx SMART Center Hackathon, Shaastra 2027, IIT Madras. This is the submission for both levels.
+
+- **Level 1, detection and diagnosis.** It reads one abnormal signal and the evidence around it, and says whether it is real, where it starts, why, and how sure it is. Every claim cites a passage it read again from the original file.
+- **Level 2, remediation and the approval gate.** It turns that diagnosis into one change with its risks, its impact, the checks that prove it worked and the way back, then writes a package a person signs. It stops there. There is no code in this project that applies a change.
 
 ## Run it
 
@@ -42,6 +45,27 @@ For each incident you get three files:
 
 [examples/](examples/) has five finished investigations, including one that FaultLine gets wrong.
 
+## Recommend a change for a person to approve
+
+```
+python -m faultline remediate path/to/incident --out runs
+```
+
+That writes the diagnosis, then four more files beside it: `remediation.md`, `remediation.json`, `approval-package.md` and `approval.json`. The package is bound to one exact change by a hash, and it ends as `pending`.
+
+A person decides by writing a small file and passing it back:
+
+```
+python -m faultline remediate path/to/incident --out runs --decision my-decision.json
+```
+
+```json
+{"change_id": "CH-37a483b31f", "decision": "approve", "decided_by": "Meera Nair",
+ "role": "on-call data engineer", "decided_at": "2026-12-25T12:30:00Z", "understood_risks": true}
+```
+
+An approval produces a change ticket for the person who approved it. Nothing is applied, by this agent or by any code it can run. A decision that names the agent as the decider is refused, and so is one that does not say the risks were read. [docs/REMEDIATION.md](docs/REMEDIATION.md) has the whole decision table.
+
 ## How well it works
 
 The agent was tested blind on five sets of 15 incidents. Before each set was written, the agent was frozen with a git tag. The incidents and their answer keys were then committed, and the frozen agent was run on them once. These are those first runs, unedited:
@@ -53,6 +77,8 @@ The agent was tested blind on five sets of 15 incidents. Before each set was wri
 | 3 | `blind3-frozen` | 15/15 | 7/15 | 7/15 |
 | 4 | `blind4-frozen` | 13/15 | 9/15 | 8/15 |
 | **5 (final)** | `blind5-frozen` | **14/15** | **14/15** | **9/15** |
+
+A sixth set was written by hand for Level 2, to show the remediation half on incidents the agent was never tuned on: 4/6 verdicts, 3/6 failure domains, 3/6 root causes, and on that set it recommended a change for 4 of the 6. It is not a blind set and it is not the headline number. [docs/RESULTS.md](docs/RESULTS.md#the-sixth-set-written-for-level-2) lists every miss.
 
 **Expect roughly the final row on new incidents, not the score that `python run.py` prints.** That command also scores incidents the agent has since been improved on, so its total is a check that nothing broke. [docs/RESULTS.md](docs/RESULTS.md) lists every miss in the final set and the limits of this test. The main one is that the same author wrote both the agent and the incidents.
 
@@ -91,8 +117,8 @@ To try it, install [Ollama](https://ollama.com), then run `ollama pull qwen3:4b`
 |---|---|
 | `faultline/` | The agent |
 | `lab/` | The pipeline that gets broken, the incidents and their answer keys, and the scorer |
-| `tests/` | 123 tests |
-| `docs/` | [Design](docs/DESIGN.md), [results](docs/RESULTS.md), [declaration of models, tools and totals](docs/DECLARATION.md), and the raw blind results |
+| `tests/` | 154 tests |
+| `docs/` | [Design](docs/DESIGN.md), [the second half](docs/REMEDIATION.md), [results](docs/RESULTS.md), [models, prompts, seeds and configuration](docs/MODELS.md), [declaration of models, tools and totals](docs/DECLARATION.md), and the raw blind results |
 | `examples/` | Finished investigations |
 
 ## Credits and licence
