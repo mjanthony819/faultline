@@ -94,6 +94,12 @@ def _patched_file(quote):
     return found.group(1) if found else ""
 
 
+def _named_field(statement):
+    """The field a cause statement names, when it says "field sub_hub appeared" without quoting it."""
+    found = re.search(r"\b(?:field|column)\s+`?([A-Za-z_][\w.\[\]]*)`?", statement or "")
+    return found.group(1) if found else ""
+
+
 def _change_id(ref, item):
     """The number a person would use to find the change again: a change request, a merge request, a ticket."""
     if re.fullmatch(r"\d{2,6}", str(ref or "")):
@@ -390,7 +396,8 @@ def _plan(report):
                                       + " and re-run the step"),
         })
     elif kind == "align_contract":
-        field = (_backticked((root or {}).get("statement", "")) or _backticked(" ".join(i["quote"] for i in cited)) or [None])[0]
+        field = (_backticked((root or {}).get("statement", "")) or _backticked(" ".join(i["quote"] for i in cited))
+                 or [_named_field((root or {}).get("statement", ""))] or [None])[0]
         name = f"`{field}`" if field else "the field that changed"
         plan.update({
             "title": f"Decide what {name} means at the boundary, then enforce it",
@@ -417,7 +424,9 @@ def _plan(report):
         plan.update({
             "title": "Clear the failed step, and do not change the pipeline on this evidence",
             "summary": "The evidence shows what failed, not why. Restarting is a mitigation. A permanent change would be a guess.",
-            "change": {"do": ["Copy the failed run's logs and state somewhere it can be read later",
+            "change": {"do": ["Copy the failed run's logs and state somewhere it can be read later"
+                              + (f" (the evidence shows: {_essence((root or {}).get('statement'))})"
+                                 if _essence((root or {}).get("statement")) else ""),
                               "Clear or restart the failed step so the pipeline can move",
                               "Collect the evidence listed below, then diagnose again before changing anything"],
                        "where": _where(report, ids), "why": (root or {}).get("statement", ""), "evidence": ids},
