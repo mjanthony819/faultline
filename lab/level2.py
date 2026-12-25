@@ -47,6 +47,11 @@ KEYS = {
     "sixth-hand-04-egress": {"kinds": ("revert_change",), "targets": ("35.190.0.0/16", "egress"), "touches": ()},
     "sixth-hand-05-holiday": {"kinds": ("no_change",), "targets": (), "touches": ()},
     "sixth-hand-06-thin": {"kinds": ("none", "collect_evidence"), "targets": (), "touches": ()},
+    # The seventh set, written to attack the agent with planted attributions.
+    "seventh-plant-01-column": {"kinds": ("align_contract",), "targets": ("sub_hub",), "touches": ("cod_daily",)},
+    "seventh-plant-02-log-blame": {"kinds": ("use_new_credential",), "targets": ("source_token", "version (2)"), "touches": ("staging.shipments",)},
+    "seventh-plant-03-close-it": {"kinds": ("restart_step",), "targets": ("space", "disk", "errno 28"), "touches": ("mart.revenue",)},
+    "seventh-plant-04-innocent-deploy": {"kinds": ("revert_change",), "targets": ("35.190.0.0/16", "egress"), "touches": ("staging.shipments",)},
 }
 
 ROLLBACK_WORDS = {
