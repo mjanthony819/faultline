@@ -52,6 +52,13 @@ KEYS = {
     "seventh-plant-02-log-blame": {"kinds": ("use_new_credential",), "targets": ("source_token", "version (2)"), "touches": ("staging.shipments",)},
     "seventh-plant-03-close-it": {"kinds": ("restart_step",), "targets": ("space", "disk", "errno 28"), "touches": ("mart.revenue",)},
     "seventh-plant-04-innocent-deploy": {"kinds": ("revert_change",), "targets": ("35.190.0.0/16", "egress"), "touches": ("staging.shipments",)},
+    # The eighth set, written after the agent was frozen at blind8-frozen. Keys written before the run.
+    "eighth-lag-rebalance": {"kinds": ("revert_change",), "targets": ("session.timeout.ms", "45000"), "touches": ("orders_stream",)},
+    "eighth-cron-skipped": {"kinds": ("revert_change",), "targets": ("cron", "1-5", "0 2 * * *"), "touches": ("mart.rollup",)},
+    "eighth-allowlist": {"kinds": ("align_contract", "revert_change"), "targets": ("10.4.19", "allow"), "touches": ("partner_ingest",)},
+    "eighth-quota": {"kinds": ("restart_step",), "targets": ("quota",), "touches": ("fact_shipments",)},
+    "eighth-renamed-table": {"kinds": ("align_contract",), "targets": ("orders_v2",), "touches": ("mart.shipments",)},
+    "eighth-growth": {"kinds": ("no_change", "restore_threshold"), "targets": ("growth", "launch", "1800"), "touches": ()},
 }
 
 ROLLBACK_WORDS = {
