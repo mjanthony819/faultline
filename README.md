@@ -7,7 +7,7 @@ It only reads. It stops at a human decision. When the evidence is weak, it says 
 Built for the FedEx SMART Center Hackathon, Shaastra 2027, IIT Madras. This is the submission for both levels.
 
 - **Level 1, detection and diagnosis.** It reads one abnormal signal and the evidence around it, and says whether it is real, where it starts, why, and how sure it is. Every claim cites a passage it read again from the original file.
-- **Level 2, remediation and the approval gate.** It turns that diagnosis into one change with its risks, its impact, the checks that prove it worked and the way back, then writes a package a person signs. It stops there. There is no code in this project that applies a change.
+- **Level 2, remediation and the approval gate.** It turns that diagnosis into one change with its risks, its impact, the checks that prove it worked and the way back, then writes a package a person signs. It stops there. There is no code in this project that applies a change. When the cause is named below 55%, the package proposes no change at all: it names the evidence that would settle the question and records the change it would have made as a lead, not a proposal.
 
 ## Run it
 
@@ -117,7 +117,7 @@ To try it, install [Ollama](https://ollama.com), then run `ollama pull qwen3:4b`
 |---|---|
 | `faultline/` | The agent |
 | `lab/` | The pipeline that gets broken, the incidents and their answer keys, and the scorer |
-| `tests/` | 154 tests |
+| `tests/` | 161 tests |
 | `docs/` | [Design](docs/DESIGN.md), [the second half](docs/REMEDIATION.md), [results](docs/RESULTS.md), [models, prompts, seeds and configuration](docs/MODELS.md), [declaration of models, tools and totals](docs/DECLARATION.md), and the raw blind results |
 | `examples/` | Finished investigations |
 
