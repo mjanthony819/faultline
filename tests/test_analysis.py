@@ -79,6 +79,21 @@ class AnomalyTest(FolderCase):
         self.assertEqual((burst.before, burst.after), (3, 40))
 
 
+class ScheduleTest(unittest.TestCase):
+    """The second contradiction the reader checks by shape: a cron field with no run on the day it never ran."""
+
+    def test_a_weekday_schedule_does_not_cover_a_sunday(self):
+        from datetime import datetime, timezone
+        from faultline.reasoning import cron_covers
+        sunday = datetime(2026, 12, 20, tzinfo=timezone.utc)
+        self.assertEqual(sunday.strftime("%A"), "Sunday")
+        self.assertFalse(cron_covers("0 2 * * 1-5", sunday))
+        self.assertTrue(cron_covers("0 2 * * *", sunday))
+        self.assertTrue(cron_covers("0 2 * * 0", sunday))
+        self.assertTrue(cron_covers("0 2 * * 0,6", sunday))
+        self.assertIsNone(cron_covers("not a cron", sunday))
+
+
 class AddressRangeTest(unittest.TestCase):
     """The one contradiction the reader checks by shape: an address outside the configured range."""
 
