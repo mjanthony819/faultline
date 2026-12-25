@@ -501,6 +501,49 @@ def outside_schedule(case):
     return out[:1]
 
 
+ATTEMPTS = re.compile(r"attempt\s+\d+\s+of\s+(\d+)", re.I)
+RETRY_SET = re.compile(r"^\s*\+\s*[\"']?([\w.]*(?:retr|attempt)[\w.]*)[\"']?\s*[:=]\s*[\"']?(\d+)\b", re.I)
+
+
+def attempts_in(text):
+    """How many attempts a message says it made. Four attempts is three retries."""
+    found = ATTEMPTS.search(text or "")
+    if not found:
+        return None
+    total = int(found[1])
+    return total if 2 <= total <= 20 else None
+
+
+def attempt_total(case):
+    """The attempt count from the failure itself: what the failure says first, then the logs around it."""
+    said = attempts_in(case.symptom_text())
+    if said:
+        return said
+    for r in case.store.of("log"):
+        said = attempts_in(r.text)
+        if said:
+            return said
+    return None
+
+
+def retry_count(case, c):
+    """The failure's own count against the retry number a change set.
+
+    A log that says "attempt 1 of 4" is a job that made four attempts, so three retries. A change in the
+    window that sets the retry count to exactly that is evidence of the same mechanism, not a shared word.
+    """
+    total = getattr(case, "attempts", None) or attempt_total(case)
+    if not total:
+        return None
+    for line in c.text.splitlines():  # a diff inside a YAML file keeps its indentation
+        found = RETRY_SET.match(line)
+        if found and int(found[2]) + 1 == total:
+            return Test("the failure's own count", "supports", W["retry_count"],
+                        f"The log shows attempt 1 of {total}, which is {total - 1} retries, and this change set "
+                        f"{found[1]} = {found[2]}.", c.cites[:1])
+    return None
+
+
 def gather_candidates(case):
     out = []
     for r in case.store.of("change"):
@@ -657,6 +700,7 @@ def judge(case, candidates):
     numbers = " ".join(a.summary + (" fewer rows" if a.after < a.before else " more rows") * bool(re.search(r"\brow|count|volume", a.summary))
                        for a in moved) if not messages else ""
     case.named = named_things(case)
+    case.attempts = attempt_total(case)
     outside = OUTSIDE.search(messages)
     before = case.survived(outside[0]) if outside else None
     blocking = None if before else outside  # trouble that used to be survived does not rule a change out
@@ -671,12 +715,27 @@ def judge(case, candidates):
             here = (Test("location", "supports", W["named_in_message"],
                          f"The setting and the failure are about the same thing: {c.contradiction[0]}.", c.cites[:1])
                     if c.kind == "setting" and getattr(c, "contradiction", None) else location(case, c, messages))
-            c.tests += [timing(case, c, trace.points >= 1.5, again), here, mechanism(case, c, seen)]
+            when, mech = timing(case, c, trace.points >= 1.5, again), mechanism(case, c, seen)
+            counted = retry_count(case, c) if c.kind == "change" else None
+            if counted:
+                # The count in the failure is the number this change set: that is a tie by content, so an
+                # earlier healthy run does not rule the change out. A retry setting only shows itself on a
+                # run that fails or is slow, and this failure is one.
+                if when.outcome == "refutes":
+                    when = Test("timing", "unknown", W["healthy_but_dormant"],
+                                "The platform ran once more before this failure, but a retry setting only shows itself on "
+                                "a run that fails or is slow, and this failure is one.", counted.cites)
+                if mech.outcome != "supports":
+                    mech = Test("same mechanism", "supports", W["same_mechanism"],
+                                f"What the change set is the number the failure reports: {counted.finding}", counted.cites)
+            c.tests += [when, here, mech]
             if c.kind == "change":
                 thing = edits_named_thing(case, c)
                 if thing:
                     c.tests.append(Test("named in the failure", "supports", round(W["edits_named_thing"] * telling(c), 2),
                                         f"The failure names {thing}, and this change is about {thing}."))
+                if counted:
+                    c.tests.append(counted)
                 c.tests += [trace, effect(case, c, candidates), fit(c, messages, numbers, trace.points > 0 or bool(thing), blocking, before)]
     explained = [c for c in candidates if c.kind == "change" and c.score >= 3 and proven(c)]
     for c in candidates:
@@ -726,7 +785,9 @@ def settle(candidates):
 
 def proven(c):
     """More than being nearby: something ties the content of this change to the failure."""
-    return any(t.points >= 0.5 for t in c.tests if t.name in ("shared details", "stack trace", "same mechanism", "named in the failure"))
+    return any(t.points >= 0.5 for t in c.tests
+               if t.name in ("shared details", "stack trace", "same mechanism", "named in the failure",
+                             "the failure's own count"))
 
 
 def woken(case, c, numbers):
@@ -744,7 +805,7 @@ def fit(c, messages, numbers, in_trace, outside=None, survived=None):
         common.discard("repeated attempts")
     if common:
         return Test("same mechanism", "supports", round(W["same_mechanism"] * telling(c), 2), f"What changed and what failed are both about {', '.join(sorted(common))}.")
-    linked = in_trace or any(t.name == "shared details" and t.points >= 0.5 for t in c.tests)
+    linked = in_trace or any(t.name in ("shared details", "the failure's own count") and t.points >= 0.5 for t in c.tests)
     if outside and not linked:
         return Test("same mechanism", "refutes", W["does_not_fit"], f"The failure message says '{outside[0]}'. Nothing in this change bears on that.")
     return Test("same mechanism", "unknown", 0, "The change and the failure do not clearly concern the same mechanism.")

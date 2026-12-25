@@ -511,7 +511,8 @@
     "no_change_explains": 1.0,
     "change_explains": -2.0,
     "unknown_cause": 1.0,
-    "model_opinion_max": 1.0
+    "model_opinion_max": 1.0,
+    "retry_count": 2.5
   },
   "limits": {
     "report_cause_at": 0.4,
