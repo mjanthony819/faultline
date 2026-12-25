@@ -83,6 +83,19 @@ class ReadingTest(FolderCase):
         self.put("x.log", "2026-10-06 08:00:00,001 ERROR sink-a - Failed to write batch\njava.io.IOException: Broken pipe\n\tat a.b.C.d(C.java:10)\n")
         self.assertIn("Broken pipe", clean_message(self.store().of("log")[0]))
 
+    def test_a_catalog_that_records_a_rename_is_read_as_a_change(self):
+        """A renamed or dropped object is a record of a change, not a setting that happens to hold two values."""
+        self.put("warehouse/catalog.json", {"tables": [{"name": "analytics.orders_v2"}],
+                                            "renamed": [{"from": "analytics.orders", "to": "analytics.orders_v2",
+                                                         "at": "2026-12-16T09:00:00Z"}]})
+        store = self.store()
+        changes = store.of("change")
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(changes[0].time, utc(2026, 12, 16, 9, 0))
+        self.assertIn("analytics.orders renamed to analytics.orders_v2", changes[0].fields["message"])
+        self.assertFalse([r for r in store.of("config") if "from" in r.fields["key"] or "to" in r.fields["key"]])
+
+
 
 class WordingTest(FolderCase):
     def statement(self, extra):
@@ -138,3 +151,4 @@ class ChangeLabelTest(FolderCase):
     def test_a_change_column_says_what_was_done(self):
         said = self.changes("deployed_at,service,change\n2026-10-05T12:00:00Z,sorter,image tag 3 -> 4\n", "deployments.csv")[0][1]
         self.assertIn("image tag 3 -> 4", said)
+

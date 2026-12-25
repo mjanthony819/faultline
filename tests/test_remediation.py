@@ -211,3 +211,29 @@ class NamingTest(unittest.TestCase):
         plan = remediation.build(r)
         self.assertIn("docks = open_docks(hub)", plan["change"]["do"][0])
         self.assertIn("plan.py", plan["change"]["do"][0])
+
+
+class RenameTest(unittest.TestCase):
+    """An object that moved upstream is followed, not reverted."""
+
+    def report(self):
+        return report(root_cause={"statement": "A change caused this. analytics.orders renamed to analytics.orders_v2",
+                                  "ref": "#/renamed/0", "type": "change", "time": "2026-12-16T09:00:00Z",
+                                  "confidence": 0.95, "level": "high", "evidence": ["E2"]},
+                      evidence={"E1": {"source": "logs/dbt.log", "locator": "L2",
+                                       "quote": 'Compilation Error: relation "analytics.orders" does not exist'},
+                                "E2": {"source": "warehouse/catalog.json", "locator": "#/renamed/0",
+                                       "quote": "analytics.orders renamed to analytics.orders_v2"}})
+
+    def test_a_rename_is_followed_and_the_new_name_is_named(self):
+        plan = remediation.build(self.report())
+        self.assertEqual(plan["kind"], "align_contract")
+        self.assertIn("analytics.orders_v2", plan["title"])
+        self.assertIn("analytics.orders_v2", plan["change"]["do"][1])
+        self.assertIn("Find every model", plan["change"]["do"][0])
+
+    def test_a_diff_that_says_replaced_by_is_not_a_rename(self):
+        r = self.report()
+        r["root_cause"]["statement"] = "A change caused this. In dock_planner/plan.py, 4 line(s) were replaced by 2"
+        r["evidence"]["E2"]["quote"] = "-    docks = open_docks(hub)\n+    return []"
+        self.assertEqual(remediation.build(r)["kind"], "revert_change")
