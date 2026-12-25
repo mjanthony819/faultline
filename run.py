@@ -20,7 +20,7 @@ from lab.score import gates, gate_table, score, table  # noqa: E402
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--set", default="all", choices=["dev", "heldout", "fresh", "third", "fourth", "fifth", "sixth", "all"])
+    parser.add_argument("--set", default="all", choices=["dev", "heldout", "fresh", "third", "fourth", "fifth", "sixth", "seventh", "all"])
     parser.add_argument("--skip-build", action="store_true", help="reuse the incidents already in ./incidents")
     parser.add_argument("--model", action="store_true", help="also ask the language model set in FAULTLINE_MODEL")
     parser.add_argument("--remediate", action="store_true", help="also recommend a change and prepare the approval package")
