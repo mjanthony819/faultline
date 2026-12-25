@@ -454,3 +454,33 @@ What is still wrong on this set, and it is now the domain rather than the cause:
 One correction to the answer key, made without touching any evidence: the key's prose for
 `eighth-cron-skipped` said "Saturday's run", and 2026-12-20 is a Sunday. The word is fixed in
 `lab/scenarios_eighth.py`; no file inside the incident folder changed, and the run above is the same evidence.
+
+### The domain of a setting, and a rename
+
+Two smaller things, both keyed on the kind of cause rather than on an incident:
+
+- **A setting's domain follows the kind of setting.** A quota or capacity setting is a pipeline failure, a cron or
+  timezone setting is a configuration change, and an allow-list, network, firewall or credential setting is an
+  authentication and connectivity problem. Before this, every setting came back "Not classified".
+- **A rename is a schema change.** A change whose record says something was renamed or moved is classified as a
+  schema or data-contract change rather than left unclassified.
+
+The statement for a setting cause now carries the contradiction that produced it, which is what makes the
+report checkable: "A setting disagrees with this failure: partner_ingest.allowed_cidrs[0] = 10.4.18.0/24
+(10.4.19.7 is not in 10.4.18.0/24)", and "warehouse.quota_gb = 950 (959 is at or over the 950 this setting
+allows)", and "jobs[0].cron = 0 2 * * 1-5 (the schedule has no run on Sunday)".
+
+| Eighth set, non-blind | First run | Now |
+|---|---|---|
+| Verdict | 6/6 | 6/6 |
+| Failure domain | 3/6 | **6/6** |
+| Root cause | 1/6 | **5/6** |
+| Kind of change | 2/6 | 5/6 |
+| The thing to touch named | 1/6 | 4/6 |
+| Acted below the 55% bar | 0 | 0 |
+
+Fifth and sixth sets: unchanged at 14/21 kind and 14/21 naming.
+
+The one remaining root-cause miss on this set is `eighth-growth`: the verdict is right (a false alarm) and no
+cause is named, while the folder holds three weeks of steady growth and a limit set in August. A false alarm
+should say why it is one, and that is the next piece.
