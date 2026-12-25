@@ -342,3 +342,22 @@ a fix to any of these six incidents.
 
 Until then, this set is the honest answer to "does it generalise": on classes it has not seen, **verdict
 6/6, root cause 1/6**.
+
+### The first fix after that run: a rename is a change, not a setting
+
+The renamed-table incident failed because a catalog record saying `analytics.orders` was renamed to
+`analytics.orders_v2` was read as two settings, so no change existed to blame. A record inside a section
+called `renamed`, `moved`, `dropped`, `deprecated` or `retired` is now read as a change, its title reads as
+a sentence ("analytics.orders renamed to analytics.orders_v2"), and a change that is a rename is answered
+by pointing the consumers at the new name rather than by reverting it - the old name is gone upstream, so a
+revert is not something anyone here can do.
+
+**Non-blind re-run of the eighth set after the fix** (the set has now been used to improve the agent, so
+these numbers are not the first run above): root cause 1/6 → **2/6**, kind of change 2/6 → 3/6, naming 1/6
+→ 2/6, and the fifth and sixth sets are unchanged at 14/21 and 14/21.
+
+One thing that first attempt got wrong, kept here because it is the kind of thing that would have shipped
+quietly: the rule first matched "replaced by" as well as "renamed to", which turned a code revert on the
+final set into a follow-the-rename and dropped the fifth and sixth sets from 14/21 to 13/21 on the kind of
+change. The pattern now needs a name on both sides of "renamed to" or "moved to", and a test pins it:
+`test_a_diff_that_says_replaced_by_is_not_a_rename`.
