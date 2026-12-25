@@ -10,7 +10,7 @@ from .anomaly import Finder, fmt, quote, read_signal
 from .evidence import load, resolve
 from .graph import build_graph, section_of, short
 from .reasoning import (KNOW, LIMITS, Case, changed_lines, confidence, decide, failure_domain, find_instructions, gather_candidates,
-                        judge, missing_evidence, planned_events, prior_incidents, settle, severity, tokens, what_changed)
+                        judge, missing_evidence, planned_events, prior_incidents, rising, settle, severity, tokens, what_changed)
 
 
 class Notebook:
@@ -238,6 +238,17 @@ def describe_root(case, root, ranked, verdict, gaps, book):
         return {"statement": f"The alert fired because of a planned event: {text}", "ref": text, "type": "planned_event",
                 "time": iso(case.signal.time), "confidence": verdict["confidence"],
                 "level": "high" if verdict["confidence"] >= LIMITS["high"] else "medium", "evidence": book.cite(cites)}, None
+    if verdict["decision"] == "false_alarm" and verdict["kind"] in ("normal_value",):
+        trend = rising(case)
+        if trend:
+            limit = case.signal.threshold
+            return {"statement": (f"The number behind the alert rose steadily, a growth of about {trend['per_day']:.1%} a day: "
+                                  f"{fmt(trend['first'])} on {trend['start']:%Y-%m-%d} to {fmt(trend['last'])} on {trend['end']:%Y-%m-%d}"
+                                  + (f", while the alert's limit is {fmt(limit)}" if limit is not None else "")
+                                  + ". Nothing failed; the limit is older than the growth."),
+                    "ref": f"{trend['first']} -> {trend['last']}", "type": "normal", "time": iso(trend["end"]),
+                    "confidence": verdict["confidence"], "level": "high" if verdict["confidence"] >= LIMITS["high"] else "medium",
+                    "evidence": book.cite(trend["cites"])}, None
     if root is None:
         best = ranked[0] if ranked and ranked[0].proven_score > 0 else None
         return None, {"title": best.title, "ref": best.ref, "probability": round(best.probability, 2),

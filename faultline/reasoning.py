@@ -1149,6 +1149,28 @@ def severity(case, verdict):
     return level, reasons, sorted(hit)
 
 
+def rising(case):
+    """A series that climbed steadily across the window, with the first and last readings.
+
+    This is what lets a false alarm say why it is one: the number is not wrong, it has grown.
+    """
+    m = case.measured()
+    if not m:
+        return None
+    points = sorted((p for p in m["series"].points if p.time), key=lambda p: p.time)
+    if len(points) < 5:
+        return None
+    values = [p.value for p in points]
+    climbs = sum(1 for a, b in zip(values, values[1:]) if b >= a)
+    if climbs < 0.8 * (len(values) - 1) or values[-1] <= values[0] * 1.2:
+        return None
+    days = max((points[-1].time - points[0].time).days, 1)
+    return {"first": values[0], "last": values[-1], "days": days,
+            "per_day": (values[-1] / values[0]) ** (1 / days) - 1,
+            "start": points[0].time, "end": points[-1].time,
+            "cites": [(points[0].source, points[0].locator, None), (points[-1].source, points[-1].locator, None)]}
+
+
 def missing_evidence(case, root, verdict):
     store, gaps = case.store, []
     if not store.of("change"):
