@@ -578,3 +578,43 @@ measure of what a day of fixing bought: 1/6 to 4/6 on a set that is harder than 
 
 Nothing in this section was fixed in the run that produced it. The first run is in
 [ninth_first_run.json](ninth_first_run.json).
+
+## The retry count, closed (non-blind)
+
+The ninth set named two reader gaps. One is now closed: the retry change that was never blamed.
+
+The failure says "write timed out after 400 s, attempt 1 of 4". Four attempts is three retries, and the change
+request in the same folder sets `max_retries` from 0 to 3. That is a tie by content, not a shared word: the
+number in the change is the number the failure reports. It is the fourth contradiction the reader checks by
+shape, after an address outside an allow-list, storage used above its quota, and a cron with no run on the day
+it never ran.
+
+Two consequences are deliberate and both are tested:
+
+- When the count matches, an earlier healthy run no longer rules the change out. A retry setting only shows
+  itself on a run that fails or is slow, and this failure is one.
+- The count counts as a link between the change and the failure, so a failure message that names an outside
+  reason ("timed out") is not read as "nothing in this change bears on that".
+
+`ninth-retry-doubled` now comes back as a change: "A change caused this. In config/pipeline.toml,
+`max_retries = 0` became `max_retries = 3` (CHG0512, described as 'Retry the load when it is slow')", 85%,
+failure domain configuration change.
+
+The re-run is **non-blind**: the ninth set was written before this fix and the fix was made in response to it.
+
+| Set | Kind | Verdict | Domain | Root cause |
+|---|---|---|---|---|
+| Ninth, first run (blind) | blind, once | 6/6 | 3/6 | 4/6 |
+| Ninth, re-run after the retry fix | non-blind | 6/6 | 4/6 | 5/6 |
+| Fifth, re-run today | non-blind | 14/15 | 14/15 | 12/15 |
+
+Two notes on those rows. The fifth set's headline number stays the blind first run in the table above,
+14/15, 14/15, 9/15; the 12/15 is today's code measured on a set that has informed later work, so it is not
+a blind result and it does not replace the headline. And the retry fix touches exactly one incident in the
+four sets re-run here: the "failure's own count" test appears in one diagnosis out of thirty-one, so the
+fifth, seventh and eighth sets score as they did before it.
+
+Still open: the expired certificate. The evidence says "certificate has expired" and the config carries
+`expires: 2026-12-16`, and the agent still answers with a restart. An expiry date in a setting is a cause, and
+the change that follows is a renewal, not a cleared step. That needs a decision-table row of its own, which
+means the deck's table and the code have to move together.
