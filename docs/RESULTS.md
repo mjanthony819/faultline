@@ -294,7 +294,9 @@ chat's instruction, and it also did not read the line above it.
 
 ## An eighth set, run once: six classes the agent had never seen
 
-The agent was frozen at tag `blind8-frozen` (`0078e72`). Six incidents were written afterwards, in classes
+The agent was frozen at commit `0078e72` (tagged `blind8-frozen` in the working copy; the tag itself is not on the
+remote, because this repository is written through the web interface, which cannot push one - the commit is the
+freeze). Six incidents were written afterwards, in classes
 none of the earlier sets contain, and the run below happened once. **It is not blind in the strongest
 sense** - the same author wrote the agent and the incidents - and nothing in the set was edited after the
 run. The first run is in [eighth_first_run.json](eighth_first_run.json).
