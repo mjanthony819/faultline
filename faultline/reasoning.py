@@ -423,6 +423,84 @@ def contradicted_settings(case):
     return out[:2]
 
 
+def over_quota(case):
+    """A capacity setting the failure contradicts: the storage in use is at or over the limit it allows."""
+    said = case.symptom_text().lower()
+    if not re.search(r"quota|capacity|out of space|no space", said):
+        return []
+    used = max((p.value for s in case.store.series
+                if re.search(r"used|usage|storage|size|bytes|gb", f"{s.metric} {s.name}", re.I)
+                for p in s.points), default=None)
+    if used is None:  # a daily series handed over as settings: 2026-12-12.used_gb = 952
+        used = max((float(v) for r in case.store.of("config")
+                    for k, v in [(str(r.fields.get("key") or ""), str(r.fields.get("value") or ""))]
+                    if re.search(r"used|usage|storage|size", k, re.I) and re.fullmatch(r"-?\d+(?:\.\d+)?", v.strip())),
+                   default=None)
+    out = []
+    for r in case.store.of("config"):
+        key, value = str(r.fields.get("key") or ""), str(r.fields.get("value") or "")
+        if not re.search(r"quota|capacity", key, re.I):
+            continue
+        numbers = re.findall(r"-?\d+(?:\.\d+)?", value)
+        if not numbers:
+            continue
+        quota = float(numbers[-1])
+        if used is None or used < quota:
+            continue
+        owner = case.owner(r) or r.source
+        c = Candidate("setting", f"{r.source}:{key}", f"{key} = {value}"[:160], None, r.text,
+                      {case.node_of(owner)} - {None}, [(r.source, r.locator, None)], record=r)
+        c.shared = [f"{fmt(used)} is at or over the {fmt(quota)} this setting allows"]
+        out.append(c)
+    return out[:1]
+
+
+def cron_covers(expression, when):
+    """Whether a five-field cron expression has a run on the day of `when`. Day of week only."""
+    fields = str(expression).split()
+    if len(fields) != 5 or when is None:
+        return None
+    day = fields[4].replace("7", "0")
+    if day in ("*", "?"):
+        return True
+    wanted = (when.weekday() + 1) % 7  # cron counts Sunday as 0
+    for part in day.split(","):
+        step = 1
+        if "/" in part:
+            part, step = part.split("/")
+            step = int(step) if step.isdigit() else 1
+        if part in ("*", "?"):
+            return True
+        if "-" in part:
+            low, high = part.split("-")[:2]
+            if low.strip().isdigit() and high.strip().isdigit() and int(low) <= wanted <= int(high) and (wanted - int(low)) % step == 0:
+                return True
+        elif part.strip().isdigit() and int(part) == wanted:
+            return True
+    return False
+
+
+def outside_schedule(case):
+    """A schedule the failure contradicts: the job's own cron has no run on the day it never ran."""
+    said = case.symptom_text().lower()
+    if not re.search(r"never started|did not run|no run|not run|had not logged|missing|stale|late", said):
+        return []
+    when = case.signal.time or case.onset
+    out = []
+    for r in case.store.of("config"):
+        key, value = str(r.fields.get("key") or ""), str(r.fields.get("value") or "")
+        if not re.search(r"cron|schedule", key, re.I):
+            continue
+        if cron_covers(value, when) is not False:
+            continue
+        owner = case.owner(r) or r.source
+        c = Candidate("setting", f"{r.source}:{key}", f"{key} = {value}"[:160], None, r.text,
+                      {case.node_of(owner)} - {None}, [(r.source, r.locator, None)], record=r)
+        c.shared = [f"the schedule has no run on {when:%A}"]
+        out.append(c)
+    return out[:1]
+
+
 def gather_candidates(case):
     out = []
     for r in case.store.of("change"):
@@ -462,7 +540,7 @@ def gather_candidates(case):
         out.append(Candidate("source_change", group[0].cites[0][0], f"in {group[0].cites[0][0]}, {' and '.join(parts)}",
                              min(a.healthy_until for a in group), " ".join(a.summary for a in group), {node},
                              [c for a in group[:3] for c in a.cites], anomaly=group[0]))
-    for c in contradicted_settings(case):
+    for c in contradicted_settings(case) + over_quota(case) + outside_schedule(case):
         if c.ref not in {o.ref for o in out}:
             out.append(c)
     rank = {"error": 0, "warning": 1, "late": 2, "metric": 3}
@@ -590,7 +668,10 @@ def judge(case, candidates):
                                       if a.kind != "alert" and not c.nodes & {case.node_of(a.entity)}]))
             trace = named_in_trace(c, symptom, blocking)
             again = woken(case, c, numbers) if c.kind == "change" else None
-            c.tests += [timing(case, c, trace.points >= 1.5, again), location(case, c, messages), mechanism(case, c, seen)]
+            here = (Test("location", "supports", W["named_in_message"],
+                         f"The setting and the failure are about the same thing: {c.shared[0]}.", c.cites[:1])
+                    if c.kind == "setting" and c.shared else location(case, c, messages))
+            c.tests += [timing(case, c, trace.points >= 1.5, again), here, mechanism(case, c, seen)]
             if c.kind == "change":
                 thing = edits_named_thing(case, c)
                 if thing:
@@ -623,6 +704,11 @@ def judge(case, candidates):
             elif c.kind == "condition" and not any(o.kind == "source_change" and o.score >= 3 for o in candidates):
                 c.tests.append(Test("no earlier change", "supports", W["no_change_explains"],
                                     "No recorded change accounts for this failure."))
+            contradicted = [s for s in candidates if s.kind == "setting" and s.shared and tokens(s.text) & tokens(c.text)]
+            if contradicted and not by:
+                c.tests.append(Test("already explained", "refutes", W["change_explains"],
+                                    f"A setting in the folder explains this: {contradicted[0].title}",
+                                    contradicted[0].cites[:1]))
     settle(candidates)
     return sorted(candidates, key=lambda c: (-c.score, c.ref))
 
