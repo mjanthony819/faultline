@@ -291,3 +291,52 @@ What it did with each planted claim:
 Two of the four are worth more than the score: a planted attribution inside a ticket and inside the failing
 job's own log did not become the answer. The third shows where the line is: the agent did not act on the
 chat's instruction, and it also did not read the line above it.
+
+## An eighth set, run once: six classes the agent had never seen
+
+The agent was frozen at tag `blind8-frozen` (`0078e72`). Six incidents were written afterwards, in classes
+none of the earlier sets contain, and the run below happened once. **It is not blind in the strongest
+sense** - the same author wrote the agent and the incidents - and nothing in the set was edited after the
+run. The first run is in [eighth_first_run.json](eighth_first_run.json).
+
+| Incident | The class | Verdict | Domain | Root cause |
+|---|---|---|---|---|
+| `eighth-lag-rebalance` | a consumer group that rebalances itself to death after a session-timeout cut | yes | yes | yes |
+| `eighth-cron-skipped` | a schedule narrowed to weekdays, so Saturday never ran | yes | NO | NO |
+| `eighth-allowlist` | a partner that moved its egress range; our allow-list still holds the old one | yes | yes | NO |
+| `eighth-quota` | a warehouse storage quota | yes | NO | NO |
+| `eighth-renamed-table` | an upstream table renamed, the model still selecting the old name | yes | NO | NO |
+| `eighth-growth` | a threshold breached by ordinary growth after a launch | yes | yes | NO |
+| **Total** | | **6/6** | **3/6** | **1/6** |
+
+Level 2 on the same run: kind of change 2/6, the thing to touch named 1/6, and no change proposed on any
+incident - four declined and two restarted.
+
+### What broke, and it is one thing
+
+Detection held: every incident was called real, and the failure line was found every time. Explanation
+did not, and the cause is the same in all five misses: **the reader does not recognise these file shapes
+as configuration or as a record of a change**, so a change in the folder cannot be tied to the failure.
+
+| Incident | What was in the folder | What the agent said |
+|---|---|---|
+| `eighth-cron-skipped` | the commit "Run the rollup on weekdays only", with its cron diff | "the scheduled run never started", and the right commit at **0.2% probability** |
+| `eighth-allowlist` | `allowlist.yaml` holding the old range, and a ticket saying the partner moved | "No configuration, SQL or lineage that shows what depends on what" |
+| `eighth-renamed-table` | `catalog.json` with the rename record | only the compilation error, no cause named |
+| `eighth-quota` | the quota in `warehouse.yaml` and a storage series | the failure, not the cause, at 54% |
+| `eighth-growth` | three weeks of 4%-a-day growth and a limit set in August | false alarm with no cause named, which is right about the verdict and silent about why |
+
+`eighth-lag-rebalance` is the one that worked, and it is the one where the change arrived as a change
+request with a diff, which the reader already understands.
+
+### What that means
+
+The general shape of the gap is worth more than the score: the agent finds what failed from any log, but
+it can only explain a failure when the cause arrives in a shape it already reads (a commit, a deployment
+row, an audit record, a change request). A hidden incident whose cause is a YAML allow-list, a catalog
+record or a cron field will be detected and not explained. The fix is general - read more config shapes as
+configuration, and a rename or a cron change as a change - and it is the next thing on the list. It is not
+a fix to any of these six incidents.
+
+Until then, this set is the honest answer to "does it generalise": on classes it has not seen, **verdict
+6/6, root cause 1/6**.

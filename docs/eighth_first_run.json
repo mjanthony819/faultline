@@ -1,0 +1,67 @@
+{
+  "set": "eighth",
+  "agent": "blind8-frozen (0078e72)",
+  "note": "First and only run of the eighth set. Written after the agent was frozen; not edited afterwards.",
+  "incidents": [
+    {
+      "incident": "eighth-allowlist",
+      "verdict": "real_incident",
+      "domain": "auth_connectivity",
+      "root": null,
+      "confidence": null,
+      "kind": "none",
+      "first_step": "Collect: No commit, deployment or audit history, so a triggering change can be neither found nor ruled out.",
+      "seconds": 0.01
+    },
+    {
+      "incident": "eighth-cron-skipped",
+      "verdict": "real_incident",
+      "domain": "pipeline",
+      "root": "The failure began here: scheduler had not logged its usual 'run scheduled__#-#-# started' by 06:00Z on 2026-12-20; on earlier days that came by 02:00Z. The evidence shows what failed, but not what caused it",
+      "confidence": 0.55,
+      "kind": "restart_step",
+      "first_step": "Copy the failed run's logs and state somewhere it can be read later (the evidence shows: scheduler had not logged its usual 'run scheduled__#-#-# started' by 06:00Z on 2026-12-20; on earlier days...)",
+      "seconds": 0.01
+    },
+    {
+      "incident": "eighth-growth",
+      "verdict": "false_alarm",
+      "domain": "data_quality",
+      "root": null,
+      "confidence": null,
+      "kind": "no_change",
+      "first_step": "Close the alert with this diagnosis attached",
+      "seconds": 0.01
+    },
+    {
+      "incident": "eighth-lag-rebalance",
+      "verdict": "real_incident",
+      "domain": "configuration_change",
+      "root": "A change caused this. In config/consumer.toml, `session.timeout.ms = 45000` became `session.timeout.ms = 10000` (CHG0210, described as 'Fail over faster when a consumer dies')",
+      "confidence": 0.48,
+      "kind": "collect_evidence",
+      "first_step": "Collect: No configuration, SQL or lineage that shows what depends on what.",
+      "seconds": 0.01
+    },
+    {
+      "incident": "eighth-quota",
+      "verdict": "real_incident",
+      "domain": "configuration_change",
+      "root": "The failure began here: load logged: copy into fact_shipments failed: Quota exceeded: your warehouse storage usage is over the limit. The evidence shows what failed, but not what caused it",
+      "confidence": 0.54,
+      "kind": "restart_step",
+      "first_step": "Copy the failed run's logs and state somewhere it can be read later (the evidence shows: load logged: copy into fact_shipments failed: Quota exceeded: your warehouse storage usage is over the limi...)",
+      "seconds": 0.02
+    },
+    {
+      "incident": "eighth-renamed-table",
+      "verdict": "real_incident",
+      "domain": "unclassified",
+      "root": null,
+      "confidence": null,
+      "kind": "none",
+      "first_step": "Collect: No commit, deployment or audit history, so a triggering change can be neither found nor ruled out.",
+      "seconds": 0.01
+    }
+  ]
+}
