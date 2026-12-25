@@ -47,7 +47,7 @@ All settings live in one file, [`faultline/knowledge.json`](../faultline/knowled
 | `weights` | How much each test counts when causes are compared |
 | `limits` | The bars a cause has to clear before it is reported |
 | `instruction_patterns` | Text that looks like an instruction inside evidence, which is reported and ignored |
-| `remediation` | `watch_runs` (2), `abort_margin` (0.1), the kinds of recommendation, and the approval rules |
+| `remediation` | `watch_runs` (2), `abort_margin` (0.1), `change_at` (0.55), the kinds of recommendation, and the approval rules |
 
 The limits that decide what a report says:
 
@@ -59,6 +59,7 @@ The limits that decide what a report says:
 | `high` | 0.80 | The bar for "high confidence" |
 | `medium` | 0.55 | The bar for "medium confidence" |
 | `telling_lines` | 60 | How much of a log is read looking for a named thing |
+| `remediation.change_at` | 0.55 | The confidence a named cause needs before a change to a platform is proposed |
 
 ## The approval gate
 

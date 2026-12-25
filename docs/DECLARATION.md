@@ -28,7 +28,8 @@ All vocabulary, weights, limits and the Level 2 settings are in [`faultline/know
 | Item | Value |
 |---|---|
 | New code | `faultline/remediation.py`, `faultline/approval.py`, the `remediate` command |
-| New tests | 31, making 154 in total |
+| New tests | 31, making 154 in total at submission |
+| Tests added after submission | 7, covering the bar that stops a weak cause becoming a change, and the change number being named when the evidence only quotes part of the diff |
 | Model use in Level 2 | None. The recommendation and the package are rules |
 | Anything applied | Nothing, ever. `approval.apply()` raises and the read-only guard is still on |
 | New lab set | `lab/scenarios_sixth.py`, six incidents written by hand, with their answer keys outside the folders |

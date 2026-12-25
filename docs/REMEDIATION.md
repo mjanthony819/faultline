@@ -92,12 +92,35 @@ platform either.
 
 - No apply step, no API clients, no infrastructure code, no rollback automation.
 - No recommendation when no cause was established. The honest answer is the list of evidence to collect.
+- No recommendation when the cause is named below `change_at` (0.55). The package changes kind to
+  `collect_evidence`: it names each missing item, and keeps the change it would have made as a lead marked
+  as not proposed. The lead is inside the package hash, so editing it voids a decision like any other edit.
 - No tuning of a recommendation to a known incident. The templates are about kinds of change.
+
+## The bar between a lead and a change
+
+A named cause is not the same as a cause worth acting on. A revert proposed on a cause named at 28% is a
+guess with a change id on it, and that is the worst thing this half could ship: a person approves it because
+it is specific, and the specificity is the problem.
+
+So the package reads the confidence the diagnosis gave its cause, and above the bar it proposes a change,
+and below it it does not. Below the bar the package still has to be useful, so it does three things:
+
+1. It names every gap the report already identified, in the words the report used.
+2. It adds the gaps this particular plan needed: the value the change replaced when the evidence does not
+   quote it, and a second source that ties the change to the failure when only one was cited.
+3. It records the change it would have proposed as a lead, with the confidence that stopped it, so the next
+   person can see what the evidence is pointing at without being able to approve it.
+
+Seven tests in `tests/test_remediation.py` cover the bar itself: below it, at it, with no confidence at all,
+a false alarm still closing as no change, and the gaps naming both kinds of item.
 
 ## What it does not do well
 
 - When the cause is not established, the recommendation is a restart and a request for evidence. That is
   safe, and it is not a fix.
+- When the cause is named but weak, the package asks for evidence instead of proposing the change it can see.
+  That is the right call and it costs time on incidents where the weak cause was in fact the right one.
 - The templates name the right file and the right kind of change; they cannot know the exact line to
   edit when the evidence only quotes part of a diff.
 - Impact is sized from what the evidence states. On incidents with no row counts in the evidence, it says

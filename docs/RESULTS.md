@@ -101,17 +101,70 @@ This set is not a blind run and is not the headline number. It was written by ha
 
 ## The approval gate, on every incident
 
-Run over the fifth set, which is the headline set:
+Run over the fifth set, which is the headline set. **This is a re-scoring of an existing set with the agent as it is now, so it is not blind.**
 
 | | Count |
 |---|---|
 | Incidents diagnosed | 15 |
-| Changes recommended | 13 (revert 5, settle the contract 4, restart 3, move to the new credential 1) |
-| No change recommended | 2, both because no cause was established |
+| Changes proposed | 10 (settle the contract 4, undo the change 3, restart 3) |
+| Declined, with the evidence named | 5 (collect evidence 3, no cause established 2) |
 | Packages awaiting a person | 15 |
 | Changes applied | **0** |
+
+Every change proposed on this set rests on a cause named at 74% or better. Nothing was proposed on a
+cause below 55%: see [the bar](#a-change-is-proposed-only-above-the-bar) below.
 
 The gate itself is tested rather than asserted: a decision that names a different change, an automated
 decider, an approval that does not say the risks were read, a decision dated before the package, and an
 unknown decision word are all refused, and `approval.apply()` raises if anything calls it. Those are
 `tests/test_approval.py`.
+
+## What the package proposed on the incidents whose cause was scored wrong
+
+The diagnosis numbers were the only numbers anyone had. The question a judge asks next is what the
+second half did on the incidents the first half got wrong, because a confident recommendation built on a
+wrong cause is worse than no recommendation. This is that table, re-run on the fifth set as the agent is
+now. **Non-blind**: the same set was used to improve the agent.
+
+| Incident | What the diagnosis got wrong | What the package proposed |
+|---|---|---|
+| `fifth-hand-06-eta` | Right change, number not printed (now fixed) | `revert_change`: "Revert change CHG0091 (its diff is in change_requests.yaml)" |
+| `fifth-hand-09-docks` | Right change, number not printed (now fixed) | `revert_change`: "Put the removed line back in dock_planner/plan.py: `docks = open_docks(hub)`" |
+| `fifth-hand-12-manifest` | Right deployment, tag not printed (now fixed) | `revert_change`: "Roll manifest-api back to 41" |
+| `fifth-hand-01-rollup` | Saw the run never started, missed what held the slot | `restart_step`: clear the step, change nothing, collect the missing evidence |
+| `fifth-hand-07-geo` | Named the rate limit, not the new job that used the quota | `restart_step`: same |
+| `fifth-hand-10-rates` | Called a false alarm "inconclusive" | `none`: no change, and the gaps named |
+| `fifth-hand-04-photos` | Cause right, domain wrong | `restart_step`: same |
+
+Two things came out of this table, and both were fixed rather than explained away:
+
+- On the three where the change was right and the identifier was missing, the package was vague in the
+  same way the report was: "Put the change back the way it was". The plan now names the change request
+  (`CHG0091`) or the removed line and the file it came from, read from the change record itself. A patch
+  wrapped inside a merge-request record is now read as a patch.
+- On the four where the cause was wrong or not established, no package proposed a change to a platform.
+  That was true before this work and it is still true. What changed is that the package now says why, and
+  lists the evidence that would settle it.
+
+## A change is proposed only above the bar
+
+A named cause is not the same as a cause worth acting on. The fifth set had two packages that proposed a
+specific revert on a cause named at 37% and 28%, and a credential move at 43%. Those are guesses with a
+change id on them, which is the worst thing this half could ship.
+
+`remediation.change_at` (0.55, in `faultline/knowledge.json`) is now the bar. Below it the package changes
+kind to `collect_evidence`: it proposes no change, names each missing item from the report's own gaps plus
+whatever this plan needed (the value the change replaced, a second source tying the change to the failure),
+and keeps the change it would have made as a lead marked as not proposed. The lead is part of the package
+hash, so editing it after a decision voids the decision like any other edit.
+
+| Fifth set | Before the bar | After the bar |
+|---|---|---|
+| Changes proposed | 13 | 10 |
+| Declined, evidence named | 2 | 5 |
+| Lowest confidence behind a proposed change | 28% | 74% |
+| Changes proposed on a cause under 55% | 3 | **0** |
+
+Seven tests cover it, in `tests/test_remediation.py`: below the bar, at the bar, with no confidence at all,
+a false alarm at low confidence still closing as no change, the gaps naming both the report's items and the
+plan's own need, and the change number being named when the diff was not cited.
