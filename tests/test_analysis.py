@@ -124,6 +124,77 @@ class RetryCountTest(unittest.TestCase):
         self.assertIsNone(attempts_in(""))
 
 
+class ExpiredCertificateTest(unittest.TestCase):
+    """The fifth contradiction: the failure says a certificate expired, and the setting beside it says when."""
+
+    def _case(self, said, records, onset):
+        from datetime import datetime, timezone
+
+        class Store:
+            def __init__(self, rs):
+                self.rs = rs
+
+            def of(self, kind):
+                return self.rs if kind == "config" else []
+
+        class Signal:
+            time = onset
+
+        class Case:
+            signal = Signal()
+
+            def __init__(self):
+                self.onset = onset
+                self.store = Store(records)
+                self.said = said
+
+            def symptom_text(self):
+                return self.said
+
+            def owner(self, r):
+                return None
+
+            def node_of(self, name):
+                return name
+
+        return Case()
+
+    def _record(self, key, value):
+        from faultline.evidence import Record
+        return Record("config", "config/client.yaml", "L4", f"  {key}: {value}",
+                      fields={"key": f"partner.{key}", "value": value})
+
+    def test_an_expiry_on_or_before_the_failure_is_the_cause(self):
+        from datetime import datetime, timezone
+        from faultline.reasoning import expired_certificate
+        onset = datetime(2026, 12, 16, 4, 0, tzinfo=timezone.utc)
+        case = self._case("client TLS handshake failed: certificate verify failed: certificate has expired",
+                          [self._record("certificate", "/etc/pki/partner.pem"), self._record("expires", "2026-12-16")], onset)
+        found = expired_certificate(case)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].kind, "expiry")
+        self.assertIn("/etc/pki/partner.pem", found[0].title)
+        self.assertIn("2026-12-16", found[0].title)
+
+    def test_an_expiry_ahead_of_the_failure_is_not_the_cause(self):
+        from datetime import datetime, timezone
+        from faultline.reasoning import expired_certificate
+        onset = datetime(2026, 12, 16, 4, 0, tzinfo=timezone.utc)
+        case = self._case("client TLS handshake failed: certificate verify failed: certificate has expired",
+                          [self._record("expires", "2027-01-16")], onset)
+        self.assertEqual(expired_certificate(case), [])
+
+    def test_no_expiry_word_no_candidate(self):
+        from datetime import datetime, timezone
+        from faultline.reasoning import expired_certificate, expiry_date, expiry_stated
+        onset = datetime(2026, 12, 16, 4, 0, tzinfo=timezone.utc)
+        self.assertTrue(expiry_stated("certificate has expired"))
+        self.assertFalse(expiry_stated("connection refused"))
+        self.assertIsNone(expiry_date("renewed_by: partner-ops"))
+        case = self._case("connection refused", [self._record("expires", "2026-12-16")], onset)
+        self.assertEqual(expired_certificate(case), [])
+
+
 class AddressRangeTest(unittest.TestCase):
     """The one contradiction the reader checks by shape: an address outside the configured range."""
 
