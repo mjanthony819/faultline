@@ -618,3 +618,57 @@ Still open: the expired certificate. The evidence says "certificate has expired"
 `expires: 2026-12-16`, and the agent still answers with a restart. An expiry date in a setting is a cause, and
 the change that follows is a renewal, not a cleared step. That needs a decision-table row of its own, which
 means the deck's table and the code have to move together.
+
+## The expired certificate, closed (non-blind)
+
+The other ninth-set reader gap is closed too, and this one needed a cause of its own.
+
+The failure says "certificate verify failed: certificate has expired". The setting beside it says
+`expires: 2026-12-16`, and the failure happened on 2026-12-16. Two sources, one fact: the credential ran out,
+nobody changed anything, and the change that follows is a renewal. That is the fifth contradiction the reader
+checks by shape, and it is the only one whose answer is not "undo it" and not "restart it".
+
+What the agent says now:
+
+> The credential expired: the certificate at /etc/pki/partner.pem reached its expiry date, 2026-12-16 (the
+> failure says the certificate expired, and config/client.yaml carries partner.expires: 2026-12-16)
+
+83% confidence, failure domain authentication. Before this it said "the failure began here", 54%, and proposed
+a restart, which would have failed again the next morning.
+
+The recommendation is a renewal, and it is a change to a platform like any other: the same gate, the same
+package hash, the same stop at a person.
+
+- Title: "Renew the certificate that expired, then restart the consumer".
+- First step: "Renew the certificate at /etc/pki/partner.pem, which expired on 2026-12-16, with whoever owns it".
+- Then install the renewed certificate where the consumer reads it, restart the job, re-run the failed day,
+  check the next scheduled run.
+- Three risks, a rollback (keep the old file until the next run is green), and two alternatives, including
+  waiting on the owner and changing nothing here.
+- `applied: false`, and the plan kind is `use_new_credential`, which is in the set of kinds the confidence bar
+  governs: below 55% this would be recorded as a lead and a request for evidence, not a proposal.
+
+The kind also matters for the scorecard: the ninth set's answer key, written before the run, allows
+`use_new_credential` for this incident, so the plan is now right by the key that already existed.
+
+### One thing the numbers do not say
+
+The ninth set scores this incident's root cause as a pass, and it scored it as a pass in the first run too,
+when the statement was "the failure began here". The grader checks that the statement contains the words the
+key names, and "certificate" was in that sentence. The wording was never the gap: the plan and the confidence
+were. The scorer is unchanged, and this paragraph is the honest record of what its pass means.
+
+### Where the ninth set stands after both fixes
+
+| Run | Kind | Verdict | Domain | Root cause |
+|---|---|---|---|---|
+| Ninth, first run | blind, once | 6/6 | 3/6 | 4/6 |
+| Ninth, after the retry fix | non-blind | 6/6 | 4/6 | 5/6 |
+| Ninth, after both fixes | non-blind | 6/6 | 4/6 | 5/6 |
+
+The counts do not move on the second fix because the root-cause pass was already being given. What moved is
+the thing the counts cannot see: the recommendation. Both incidents that used to end in "restart and collect"
+now end in a named change with a gate in front of it.
+
+The fifth, seventh and eighth sets score exactly as they did before these two fixes, checked by re-running all
+three with and without the change.
