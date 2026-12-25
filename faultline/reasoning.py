@@ -419,7 +419,7 @@ def contradicted_settings(case):
         owner = case.owner(r) or r.source
         out.append(Candidate("setting", f"{r.source}:{key}", f"{key} = {value}"[:160], None, r.text,
                              {case.node_of(owner)} - {None}, [(r.source, r.locator, None)], record=r))
-        out[-1].shared = [f"{outside[0]} is not in {', '.join(ranges)}"]
+        out[-1].contradiction = [f"{outside[0]} is not in {', '.join(ranges)}"]
     return out[:2]
 
 
@@ -450,7 +450,7 @@ def over_quota(case):
         owner = case.owner(r) or r.source
         c = Candidate("setting", f"{r.source}:{key}", f"{key} = {value}"[:160], None, r.text,
                       {case.node_of(owner)} - {None}, [(r.source, r.locator, None)], record=r)
-        c.shared = [f"{fmt(used)} is at or over the {fmt(quota)} this setting allows"]
+        c.contradiction = [f"{fmt(used)} is at or over the {fmt(quota)} this setting allows"]
         out.append(c)
     return out[:1]
 
@@ -496,7 +496,7 @@ def outside_schedule(case):
         owner = case.owner(r) or r.source
         c = Candidate("setting", f"{r.source}:{key}", f"{key} = {value}"[:160], None, r.text,
                       {case.node_of(owner)} - {None}, [(r.source, r.locator, None)], record=r)
-        c.shared = [f"the schedule has no run on {when:%A}"]
+        c.contradiction = [f"the schedule has no run on {when:%A}"]
         out.append(c)
     return out[:1]
 
@@ -669,8 +669,8 @@ def judge(case, candidates):
             trace = named_in_trace(c, symptom, blocking)
             again = woken(case, c, numbers) if c.kind == "change" else None
             here = (Test("location", "supports", W["named_in_message"],
-                         f"The setting and the failure are about the same thing: {c.shared[0]}.", c.cites[:1])
-                    if c.kind == "setting" and c.shared else location(case, c, messages))
+                         f"The setting and the failure are about the same thing: {c.contradiction[0]}.", c.cites[:1])
+                    if c.kind == "setting" and getattr(c, "contradiction", None) else location(case, c, messages))
             c.tests += [timing(case, c, trace.points >= 1.5, again), here, mechanism(case, c, seen)]
             if c.kind == "change":
                 thing = edits_named_thing(case, c)
@@ -693,8 +693,8 @@ def judge(case, candidates):
                                     else "The message does not point to an outside condition.", c.cites[:1]))
         if c.kind == "setting":
             c.tests.append(Test("shared details", "supports", W["shared_identifiers_max"],
-                                f"The failure contradicts this setting: {c.shared[0]}." if c.shared
-                                else "This setting contradicts the failure.", c.cites[:1]))
+                                f"The failure contradicts this setting: {c.contradiction[0]}."
+                                if getattr(c, "contradiction", None) else "This setting contradicts the failure.", c.cites[:1]))
         if c.kind in ("condition", "source_change"):
             by = [e for e in explained if e.nodes and any(case.related(n, c.nodes) is not None for n in e.nodes)] or (
                 explained if c.kind == "condition" else [])
@@ -704,7 +704,7 @@ def judge(case, candidates):
             elif c.kind == "condition" and not any(o.kind == "source_change" and o.score >= 3 for o in candidates):
                 c.tests.append(Test("no earlier change", "supports", W["no_change_explains"],
                                     "No recorded change accounts for this failure."))
-            contradicted = [s for s in candidates if s.kind == "setting" and s.shared and tokens(s.text) & tokens(c.text)]
+            contradicted = [s for s in candidates if s.kind == "setting" and getattr(s, "contradiction", None) and tokens(s.text) & tokens(c.text)]
             if contradicted and not by:
                 c.tests.append(Test("already explained", "refutes", W["change_explains"],
                                     f"A setting in the folder explains this: {contradicted[0].title}",
@@ -1095,6 +1095,19 @@ def failure_domain(case, root, verdict):
         scores["pipeline"] += 3
     if root and root.kind == "condition" and root.anomaly.kind == "metric":
         scores["data_quality"] += 3
+    if root and root.kind == "change" and re.search(
+            r"\brenamed to\b|\bmoved to\b",
+            f"{root.text} {(root.record.fields.get('message') if root.record else '')}", re.I):
+        scores["schema_contract"] += 4
+    if root and root.kind == "setting":
+        # A setting that the failure contradicts is classified by what kind of setting it is.
+        key = str((root.record.fields.get("key") if root.record else "") or "")
+        if re.search(r"quota|capacity|retention|storage", key, re.I):
+            scores["pipeline"] += 4
+        elif re.search(r"cron|schedule|timezone|zone", key, re.I):
+            scores["configuration_change"] += 4
+        elif re.search(r"allow|cidr|network|firewall|egress|ingress|acl|trusted|scope|role|key|token", key, re.I):
+            scores["auth_connectivity"] += 4
     (best, top), (second, runner) = scores.most_common(2)
     if top < 2:
         return "unclassified", None

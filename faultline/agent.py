@@ -255,6 +255,8 @@ def describe_root(case, root, ranked, verdict, gaps, book):
         statement = f"The alert is about the check, not the data. {statement}"
     if root.kind == "condition":
         statement += ". The evidence shows what failed, but not what caused it"
+    if root.kind == "setting" and getattr(root, "contradiction", None):
+        statement += f" ({root.contradiction[0]})"
     return {"statement": statement, "ref": root.ref, "type": root.kind, "time": iso(root.time), "confidence": value, "level": level,
             "evidence": book.cite(root.cites)}, None
 
