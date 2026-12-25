@@ -247,7 +247,8 @@ def describe_root(case, root, ranked, verdict, gaps, book):
     opening = {"announced": "A change that was announced beforehand took effect:", "activity": "Unusual activity came just before this:"}.get(
         root.record.fields.get("nature") if root.kind == "change" else None, "A change caused this.")
     statement = {"change": f"{opening} {change}", "source_change": f"The incoming data changed: {root.title}",
-                 "condition": f"The failure began here: {root.title}"}[root.kind]
+                 "condition": f"The failure began here: {root.title}",
+                 "setting": f"A setting disagrees with this failure: {root.title}"}[root.kind]
     if verdict["kind"] == "rule":
         statement = f"The alert rule changed, not the data. {change}"
     if verdict["kind"] == "monitor":

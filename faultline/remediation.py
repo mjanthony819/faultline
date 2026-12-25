@@ -19,14 +19,16 @@ from .reasoning import KNOW
 SCHEMA = "faultline.remediation/1"
 
 # The kind of change a diagnosis calls for. This is the whole decision table.
-BY_CAUSE = {"change": "revert_change", "source_change": "align_contract", "condition": "restart_step"}
+BY_CAUSE = {"change": "revert_change", "source_change": "align_contract", "condition": "restart_step",
+           "setting": "fix_setting"}
 
 # How long to watch after a change before calling it good, and how far a number may move before the
 # change is undone. Both are settings, kept in knowledge.json beside the rest of the configuration.
 WATCH_RUNS = KNOW.get("remediation", {}).get("watch_runs", 2)
 ABORT_MARGIN = KNOW.get("remediation", {}).get("abort_margin", 0.1)
 
-ESSENCE = ("A change caused this. ", "The incoming data changed: ", "Unusual activity came just before this: ",
+ESSENCE = ("A change caused this. ", "The incoming data changed: ", "A setting disagrees with this failure: ",
+           "Unusual activity came just before this: ",
            "The failure began here: ", "A change that was announced beforehand took effect: ")
 
 # The kinds that touch a platform, and so need the cause to clear a bar before one is proposed.
@@ -474,6 +476,27 @@ def _plan(report):
                             "if it does, stop restarting and escalate with the logs", ids)],
             "rollback": _rollback(ids, "nothing was changed, so there is nothing to undo; a restart needs no revert",
                                   "none, there is nothing to undo"),
+        })
+    elif kind == "fix_setting":
+        item = cited[0] if cited else {"source": "", "locator": "", "quote": ""}
+        key = _essence((root or {}).get("statement")) or "the setting"
+        plan.update({
+            "title": f"Correct the setting the failure contradicts: {key}",
+            "summary": ("The setting in the folder and the failure cannot both be right. No change record explains it, so this "
+                        "is a value to agree and correct rather than a change to undo, and whoever owns it makes the change."),
+            "change": {"do": [f"Read {key} in {item['source']}",
+                              "Confirm the value the failure needs, with whoever owns the setting",
+                              "Apply it through that owner's normal change process",
+                              "Re-run the failed step, then check the next scheduled run"],
+                       "where": _where(report, ids), "why": (root or {}).get("statement", ""), "evidence": ids},
+            "alternatives": [{"title": "Change the consumer instead of the setting",
+                              "do": "leave the setting as it is and make the failing job work within it",
+                              "tradeoff": "no change to a shared setting, but the work moves to the other side"}],
+            "risks": [_risk("the setting is shared and another job depends on its current value", "medium", "high",
+                            "list every consumer of the setting before changing it", ids),
+                      _risk("the failure is a symptom and the setting is only nearby", "medium", "medium",
+                            "check that the value the failure needs is the one this setting would hold if it were right", ids)],
+            "rollback": _rollback(ids, "put the setting back to the value it holds now"),
         })
     elif kind == "restore_threshold":
         item = cited[0] if cited else {"quote": ""}

@@ -4,6 +4,7 @@ Every rule here is about kinds of evidence (timing, dependency, shared identifie
 particular incident. Points and vocabulary live in knowledge.json.
 """
 import json
+import ipaddress
 import math
 import re
 from collections import Counter
@@ -386,6 +387,42 @@ def line_shape(r):
     return re.sub(r"\d+", "#", r.text[25:110])
 
 
+def in_range(address, cidr):
+    """Whether an address sits inside a CIDR, without trusting the text to be well formed."""
+    try:
+        return ipaddress.ip_address(address) in ipaddress.ip_network(cidr, strict=False)
+    except ValueError:
+        return False
+
+
+ADDRESS_RULES = ("allow", "cidr", "network", "range", "egress", "ingress", "firewall", "acl", "trusted")
+
+
+def contradicted_settings(case):
+    """Settings the failure contradicts by shape, not by sharing a word with it.
+
+    One shape so far: the failure names an address, a setting holds the addresses that are allowed, and
+    the address in the failure is not among them. That is a contradiction a reader can check; sharing a
+    word is not.
+    """
+    said = case.symptom_text()
+    addresses = sorted(set(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", said)))
+    out = []
+    for r in case.store.of("config"):
+        key, value = str(r.fields.get("key") or ""), str(r.fields.get("value") or "")
+        ranges = [v.strip() for v in re.split(r",\s*", value) if "/" in v]
+        if not ranges or not any(w in key.lower() for w in ADDRESS_RULES):
+            continue
+        outside = [a for a in addresses if not any(in_range(a, c) for c in ranges)]
+        if not outside:
+            continue
+        owner = case.owner(r) or r.source
+        out.append(Candidate("setting", f"{r.source}:{key}", f"{key} = {value}"[:160], None, r.text,
+                             {case.node_of(owner)} - {None}, [(r.source, r.locator, None)], record=r))
+        out[-1].shared = [f"{outside[0]} is not in {', '.join(ranges)}"]
+    return out[:2]
+
+
 def gather_candidates(case):
     out = []
     for r in case.store.of("change"):
@@ -425,6 +462,9 @@ def gather_candidates(case):
         out.append(Candidate("source_change", group[0].cites[0][0], f"in {group[0].cites[0][0]}, {' and '.join(parts)}",
                              min(a.healthy_until for a in group), " ".join(a.summary for a in group), {node},
                              [c for a in group[:3] for c in a.cites], anomaly=group[0]))
+    for c in contradicted_settings(case):
+        if c.ref not in {o.ref for o in out}:
+            out.append(c)
     rank = {"error": 0, "warning": 1, "late": 2, "metric": 3}
     firsts = [a for a in case.anomalies if a.kind in rank and case.at_origin(a)]
     for a in sorted(firsts, key=lambda a: (rank[a.kind], a.time)):
@@ -570,6 +610,10 @@ def judge(case, candidates):
                 c.tests.append(Test("outside condition", "supports" if outside else "unknown", W["outside_condition"] if outside else 0,
                                     f"The message '{outside[0]}' describes a condition outside this pipeline's own code." if outside
                                     else "The message does not point to an outside condition.", c.cites[:1]))
+        if c.kind == "setting":
+            c.tests.append(Test("shared details", "supports", W["shared_identifiers_max"],
+                                f"The failure contradicts this setting: {c.shared[0]}." if c.shared
+                                else "This setting contradicts the failure.", c.cites[:1]))
         if c.kind in ("condition", "source_change"):
             by = [e for e in explained if e.nodes and any(case.related(n, c.nodes) is not None for n in e.nodes)] or (
                 explained if c.kind == "condition" else [])
