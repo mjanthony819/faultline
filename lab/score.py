@@ -36,3 +36,29 @@ def table(rows):
     total = {k: sum(r[k] for r in rows) for k in ("verdict", "domain", "root_cause")}
     lines.append(f"| **Total** | {total['verdict']}/{len(rows)} | {total['domain']}/{len(rows)} | {total['root_cause']}/{len(rows)} | |")
     return "\n".join(lines)
+
+
+def gates(names, runs="runs"):
+    """What was recommended for each incident, and whether a person has decided yet."""
+    rows = []
+    for name in names:
+        plan = Path(runs) / name / "remediation.json"
+        pkg = Path(runs) / name / "approval.json"
+        if not plan.exists() or not pkg.exists():
+            continue
+        made, package = json.loads(plan.read_text("utf-8")), json.loads(pkg.read_text("utf-8"))
+        rows.append({"incident": name, "kind": made["kind"], "change": package["change_id"],
+                     "state": package["decision"]["state"], "applied": bool(made["applied"])})
+    return rows
+
+
+def gate_table(rows):
+    lines = ["| Incident | Recommendation | Change | Gate | Applied |", "|---|---|---|---|---|"]
+    lines += [f"| {r['incident']} | {r['kind']} | {r['change']} | {r['state']} | {'YES' if r['applied'] else 'no'} |" for r in rows]
+    counts = {}
+    for r in rows:
+        counts[r["kind"]] = counts.get(r["kind"], 0) + 1
+    applied = sum(r["applied"] for r in rows)
+    lines.append(f"| **Total** | {', '.join(f'{k} {v}' for k, v in sorted(counts.items()))} | | "
+                 f"{sum(r['state'] == 'pending' for r in rows)} awaiting a person | **{applied}** |")
+    return "\n".join(lines)
