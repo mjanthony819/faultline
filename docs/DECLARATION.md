@@ -35,6 +35,9 @@ All vocabulary, weights, limits and the Level 2 settings are in [`faultline/know
 | Anything applied | Nothing, ever. `approval.apply()` raises and the read-only guard is still on |
 | New lab set | `lab/scenarios_sixth.py`, six incidents written by hand, with their answer keys outside the folders |
 | New lab set (2) | `lab/scenarios_seventh.py`, four incidents that plant a false attribution in a ticket, a log line, a chat and an unrelated deploy |
+| New lab set (3) | `lab/scenarios_eighth.py`, six classes the earlier sets do not contain, frozen at `a081c7a`'s predecessor and run once |
+| New lab set (4) | `lab/scenarios_ninth.py`, six harder classes including two where declining is the right answer, frozen at `a081c7a` and run once |
+| Scorer for the second half | `lab/level2.py`, with a key written from how each incident was broken and three baselines |
 | New scorer | `lab/level2.py`: scores the kind of change, the thing to touch, blast radius, checks, rollback and refusal, against a key written from how each incident was broken, with three baselines |
 
 ## Optional model
