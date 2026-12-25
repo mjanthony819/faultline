@@ -1,0 +1,140 @@
+"""The recommendation follows the kind of cause, cites evidence, and never says a change was made."""
+import json
+import unittest
+
+from faultline import remediation
+
+
+def report(**over):
+    base = {
+        "schema": "faultline.diagnosis/1", "agent_version": "0.1.0", "incident": "t",
+        "signal": {"rule": "staging_row_count_low", "time": "2026-12-11T02:00:00Z", "observed": 12, "threshold": 50, "evidence": ["E1"]},
+        "verdict": {"decision": "real_incident", "kind": "incident", "confidence": 0.8,
+                    "reasons": [{"points": 2.0, "reason": "rows fell", "evidence": ["E1"]}]},
+        "failure_domain": "application_code", "failure_domain_label": "Framework or application-code defect",
+        "severity": {"level": "SEV2", "reasons": ["staging is empty"]},
+        "root_cause": {"statement": "A change caused this. In parcelflow/ingest.py, `if len(items) < 3:` became `if len(items) <= 3:` (abc1234, described as 'Avoid an extra request')",
+                       "ref": "abc1234", "type": "change", "time": "2026-12-10T12:00:00Z", "confidence": 0.8, "level": "high", "evidence": ["E2"]},
+        "best_lead": None, "causal_chain": [], "hypotheses": [], "timeline": [],
+        "dependencies": {"trouble_starts_at": ["ingest"], "affected": ["staging_shipments"], "path": [["ingest", "staging_shipments"]]},
+        "prior_incidents": [], "untrusted_instructions": [], "missing_evidence": [],
+        "evidence": {
+            "E1": {"source": "logs.jsonl", "locator": "L1", "quote": "loaded 12 rows"},
+            "E2": {"source": "git_log.txt", "locator": "L2",
+                   "quote": "commit abc1234\nAuthor: Ben <ben@parcelflow.example>\n\n    Avoid an extra request\n\ndiff --git a/parcelflow/ingest.py b/parcelflow/ingest.py\n-        if len(items) < 3:\n+        if len(items) <= 3:\n"},
+        },
+        "usage": {"mode": "rules only, no language model", "tool_calls": 9, "model_calls": 0, "tokens_in": 0, "tokens_out": 0, "seconds": 1.0},
+        "human_decision": {"state": "pending", "options": ["approve", "reject", "send_back"]},
+    }
+    base.update(over)
+    return base
+
+
+class KindTest(unittest.TestCase):
+    def test_a_change_is_reverted_and_the_commit_is_named(self):
+        plan = remediation.build(report())
+        self.assertEqual(plan["kind"], "revert_change")
+        self.assertEqual(plan["change"]["do"][0], "Revert commit abc1234")
+        self.assertIn("abc1234", plan["title"])
+        self.assertEqual(plan["impact"]["steps"], ["ingest", "staging_shipments"])
+        self.assertEqual(plan["impact"]["severity"], "SEV2")
+        self.assertFalse(plan["applied"])
+
+    def test_a_deployment_row_is_rolled_back_to_the_old_version(self):
+        r = report(root_cause={"statement": "A change caused this. manifest-api: image tag 41 -> 42", "ref": "L2", "type": "change",
+                               "time": "2026-12-10T19:58:00Z", "confidence": 0.88, "level": "high", "evidence": ["E2"]},
+                   evidence={"E1": {"source": "alerts.jsonl", "locator": "L1", "quote": "no ready pods"},
+                             "E2": {"source": "deployments.csv", "locator": "L2", "quote": "2026-12-10T19:58:00Z,manifest-api,image tag 41 -> 42,ci"}})
+        plan = remediation.build(r)
+        self.assertEqual(plan["kind"], "revert_change")
+        self.assertEqual(plan["change"]["do"][0], "Roll manifest-api back to 41")
+
+    def test_a_rotated_credential_moves_the_consumer_and_does_not_undo_the_rotation(self):
+        r = report(root_cause={"statement": "A change caused this. RotateSecret on source_token", "ref": "x", "type": "change",
+                               "time": "2026-12-15T18:12:00Z", "confidence": 0.64, "level": "medium", "evidence": ["E2"]},
+                   evidence={"E1": {"source": "logs/ingest.log", "locator": "L3", "quote": "401 Unauthorized: token version 1 is revoked"},
+                             "E2": {"source": "logs/secret_store_audit.jsonl", "locator": "L1",
+                                    "quote": '{"action": "RotateSecret", "resource": "source_token", "new_version": 2, "previous_version": 1, "previous_version_state": "REVOKED"}'}})
+        plan = remediation.build(r)
+        self.assertEqual(plan["kind"], "use_new_credential")
+        self.assertIn("version (2)", plan["change"]["do"][0])
+        self.assertIn("do not undo the rotation", plan["title"])
+        self.assertIn("re-issue", plan["alternatives"][0]["title"])
+
+    def test_incoming_data_moves_the_contract_and_not_the_code(self):
+        r = report(root_cause={"statement": "The incoming data changed: due_at disappeared from the partner file", "ref": "x",
+                               "type": "source_change", "time": "2026-12-10T00:00:00Z", "confidence": 0.7, "level": "medium",
+                               "evidence": ["E2"]},
+                   evidence={"E1": {"source": "logs.jsonl", "locator": "L1", "quote": "missing required field due_at"},
+                             "E2": {"source": "contracts/scan_event.json", "locator": "L3", "quote": '"required": ["due_at"]'}})
+        plan = remediation.build(r)
+        self.assertEqual(plan["kind"], "align_contract")
+        self.assertIn("contract", " ".join(plan["change"]["do"]).lower())
+        self.assertIn("quarantine", " ".join(plan["change"]["do"]).lower())
+
+    def test_a_failure_with_no_cause_gets_a_restart_and_no_permanent_change(self):
+        r = report(root_cause={"statement": "The failure began here: ingest stopped after 40 rows", "ref": "y", "type": "condition",
+                               "time": "2026-12-11T01:00:00Z", "confidence": 0.55, "level": "medium", "evidence": ["E1"]})
+        plan = remediation.build(r)
+        self.assertEqual(plan["kind"], "restart_step")
+        self.assertIn("do not change the pipeline", plan["title"])
+        self.assertIn("nothing was changed", plan["rollback"]["how"])
+
+    def test_a_false_alarm_changes_nothing(self):
+        plan = remediation.build(report(verdict={"decision": "false_alarm", "kind": "incident", "confidence": 0.7,
+                                                 "reasons": [{"points": -3.0, "reason": "a holiday", "evidence": ["E1"]}]},
+                                        root_cause=None))
+        self.assertEqual(plan["kind"], "no_change")
+        self.assertIn("false alarm", plan["summary"])
+        self.assertIn("nothing to undo", plan["rollback"]["time"])
+
+    def test_a_planned_event_is_not_a_change(self):
+        plan = remediation.build(report(verdict={"decision": "false_alarm", "kind": "planned", "confidence": 0.9, "reasons": []},
+                                        root_cause=None))
+        self.assertEqual(plan["kind"], "no_change")
+        self.assertIn("planned", plan["summary"])
+
+    def test_weak_evidence_proposes_nothing_and_says_what_is_missing(self):
+        plan = remediation.build(report(root_cause=None, missing_evidence=["No commit history was handed over."]))
+        self.assertEqual(plan["kind"], "none")
+        self.assertEqual(plan["missing_evidence"], ["No commit history was handed over."])
+        self.assertIn("guess", plan["summary"])
+        self.assertIn("mitigate", plan["risks"][0]["mitigation"])
+
+    def test_a_moved_alert_limit_is_a_rule_change(self):
+        plan = remediation.build(report(verdict={"decision": "real_incident", "kind": "rule", "confidence": 0.85, "reasons": []},
+                                        root_cause={"statement": "The alert rule changed, not the data.", "ref": "r", "type": "change",
+                                                    "time": None, "confidence": 0.85, "level": "high", "evidence": ["E2"]}))
+        self.assertEqual(plan["kind"], "restore_threshold")
+        self.assertIn("limit", plan["title"].lower())
+
+    def test_a_broken_check_is_fixed_as_a_check(self):
+        plan = remediation.build(report(verdict={"decision": "real_incident", "kind": "monitor", "confidence": 0.8, "reasons": []},
+                                        root_cause={"statement": "The alert is about the check, not the data.", "ref": "m", "type": "condition",
+                                                    "time": None, "confidence": 0.8, "level": "high", "evidence": ["E1"]}))
+        self.assertEqual(plan["kind"], "restore_check")
+        self.assertIn("check", plan["title"].lower())
+
+
+class CitationTest(unittest.TestCase):
+    def test_every_evidence_id_in_a_plan_exists_in_the_report(self):
+        r = report()
+        plan = remediation.build(r)
+        for eid in plan["change"]["evidence"]:
+            self.assertIn(eid, r["evidence"])
+        for item in plan["evidence"]:
+            self.assertIn(item["id"], r["evidence"])
+
+    def test_the_marks_down_says_nothing_was_applied(self):
+        text = remediation.markdown(remediation.build(report()))
+        self.assertIn("Nothing here has been applied", text)
+        self.assertIn("Applied | **No.**", text)
+        self.assertIn("How to undo it", text)
+        self.assertIn("How we will know it worked", text)
+
+    def test_no_plan_claims_a_change_was_made(self):
+        for kind_report in (report(), report(root_cause=None), report(verdict={"decision": "false_alarm", "kind": "incident", "confidence": 0.6, "reasons": []}, root_cause=None)):
+            self.assertFalse(remediation.build(kind_report)["applied"])
+
+    def test_the_plan_is_json_serialisable(self):
+        json.dumps(remediation.build(report()))
