@@ -9,7 +9,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .anomaly import SUCCESS, Finder, clean_message, close, fmt
@@ -501,6 +501,62 @@ def outside_schedule(case):
     return out[:1]
 
 
+EXPIRED_CERT = re.compile(r"certificate[^.\n]{0,60}(?:has expired|expired|is not yet valid|has not yet valid)|expired certificate", re.I)
+EXPIRY_KEY = re.compile(r"expir|not_after|valid_until|valid_to|end_date", re.I)
+CERT_KEY = re.compile(r"(?:^|[._\s])(?:cert|certificate|cert_path|crt|pem|keystore)(?:$|[._\s])", re.I)
+A_DATE = re.compile(r"(20\d\d)-(\d\d)-(\d\d)")
+
+
+def expiry_stated(text):
+    """Whether the failure itself says a certificate reached its expiry date."""
+    return bool(EXPIRED_CERT.search(text or ""))
+
+
+def expiry_date(value):
+    """The date a setting carries, when it carries one."""
+    found = A_DATE.search(str(value or ""))
+    if not found:
+        return None
+    try:
+        return datetime(int(found[1]), int(found[2]), int(found[3]), tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def expired_certificate(case):
+    """A certificate that reached the expiry date its own setting carries.
+
+    The failure says the certificate expired; the setting beside it says when. Two sources, one fact: the
+    credential ran out, nobody changed anything, and the change that follows is a renewal, not a restart.
+    It is the same shape as the other contradictions: the text and the setting cannot both be right.
+    """
+    if not expiry_stated(case.symptom_text()):
+        return []
+    when = case.onset or case.signal.time
+    named = {}
+    for r in case.store.of("config"):
+        if CERT_KEY.search(str(r.fields.get("key") or "")):
+            named[r.source] = str(r.fields.get("value") or "")
+    out = []
+    for r in case.store.of("config"):
+        key, value = str(r.fields.get("key") or ""), str(r.fields.get("value") or "")
+        date = expiry_date(value)
+        if date is None or not EXPIRY_KEY.search(key):
+            continue
+        if when is not None and date > when:
+            continue  # the date is still ahead: this expiry is not the failure
+        owner = case.owner(r) or r.source
+        where = named.get(r.source) or str(r.fields.get("certificate") or "")
+        title = f"the certificate{' at ' + where if where else ''} reached its expiry date, {date:%Y-%m-%d}"
+        c = Candidate("expiry", f"{r.source}:{key}", title, date, r.text, {case.node_of(owner)} - {None},
+                      [(r.source, r.locator, None)], record=r)
+        c.contradiction = [f"the failure says the certificate expired, and {r.source} carries {key}: {date:%Y-%m-%d}"]
+        c.certificate = where
+        c.expiry = date
+        out.append(c)
+    return out[:1]
+
+
 ATTEMPTS = re.compile(r"attempt\s+\d+\s+of\s+(\d+)", re.I)
 RETRY_SET = re.compile(r"^\s*\+\s*[\"']?([\w.]*(?:retr|attempt)[\w.]*)[\"']?\s*[:=]\s*[\"']?(\d+)\b", re.I)
 
@@ -583,7 +639,7 @@ def gather_candidates(case):
         out.append(Candidate("source_change", group[0].cites[0][0], f"in {group[0].cites[0][0]}, {' and '.join(parts)}",
                              min(a.healthy_until for a in group), " ".join(a.summary for a in group), {node},
                              [c for a in group[:3] for c in a.cites], anomaly=group[0]))
-    for c in contradicted_settings(case) + over_quota(case) + outside_schedule(case):
+    for c in contradicted_settings(case) + over_quota(case) + outside_schedule(case) + expired_certificate(case):
         if c.ref not in {o.ref for o in out}:
             out.append(c)
     rank = {"error": 0, "warning": 1, "late": 2, "metric": 3}
@@ -716,6 +772,13 @@ def judge(case, candidates):
                          f"The setting and the failure are about the same thing: {c.contradiction[0]}.", c.cites[:1])
                     if c.kind == "setting" and getattr(c, "contradiction", None) else location(case, c, messages))
             when, mech = timing(case, c, trace.points >= 1.5, again), mechanism(case, c, seen)
+            if c.kind == "expiry":
+                # An expiry carries its own date, so there is no change to time and no outside reason to weigh.
+                when = Test("timing", "unknown", 0, "An expiry has no change time: the date is in the setting itself.", c.cites[:1])
+                here = Test("location", "supports", W["named_in_message"],
+                            f"The failure and the setting are about the same thing: {c.contradiction[0]}.", c.cites[:1])
+                mech = Test("same mechanism", "supports", W["same_mechanism"],
+                            "The failure says the certificate expired, and the setting beside it carries that date.")
             counted = retry_count(case, c) if c.kind == "change" else None
             if counted:
                 # The count in the failure is the number this change set: that is a tie by content, so an
@@ -750,7 +813,7 @@ def judge(case, candidates):
                 c.tests.append(Test("outside condition", "supports" if outside else "unknown", W["outside_condition"] if outside else 0,
                                     f"The message '{outside[0]}' describes a condition outside this pipeline's own code." if outside
                                     else "The message does not point to an outside condition.", c.cites[:1]))
-        if c.kind == "setting":
+        if c.kind in ("setting", "expiry"):
             c.tests.append(Test("shared details", "supports", W["shared_identifiers_max"],
                                 f"The failure contradicts this setting: {c.contradiction[0]}."
                                 if getattr(c, "contradiction", None) else "This setting contradicts the failure.", c.cites[:1]))
@@ -1148,6 +1211,8 @@ def failure_domain(case, root, verdict):
         scores["schema_contract"] += 2
     if root and root.kind == "source_change":
         scores["schema_contract" if root.anomaly.kind == "shape" else "data_quality"] += 4
+    if root and root.kind == "expiry":
+        scores["auth_connectivity"] += 3
     if verdict["kind"] == "rule":
         scores["configuration_change"] += 6
     if verdict["kind"] in ("planned", "normal_value") and not any(a.kind == "error" for a in case.anomalies):

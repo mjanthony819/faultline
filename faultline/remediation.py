@@ -20,7 +20,7 @@ SCHEMA = "faultline.remediation/1"
 
 # The kind of change a diagnosis calls for. This is the whole decision table.
 BY_CAUSE = {"change": "revert_change", "source_change": "align_contract", "condition": "restart_step",
-           "setting": "fix_setting"}
+           "setting": "fix_setting", "expiry": "use_new_credential"}
 
 # How long to watch after a change before calling it good, and how far a number may move before the
 # change is undone. Both are settings, kept in knowledge.json beside the rest of the configuration.
@@ -323,7 +323,40 @@ def _plan(report):
             "kind": kind, "applied": False, "missing_evidence": gaps, "note": "",
             "impact": _impact(report, ids)}
 
-    if kind == "revert_change":
+    if kind == "use_new_credential" and (root or {}).get("type") == "expiry":
+        # A credential that reached its own expiry date. Nothing was changed, so nothing is undone: the
+        # certificate is renewed, and that is a change to a platform like any other.
+        item = cited[0] if cited else {"source": "", "locator": "", "quote": ""}
+        essence = _essence((root or {}).get("statement"))
+        path = re.search(r"at (\S+?)(?: reached|$)", essence)
+        date = re.search(r"(20\d\d-\d\d-\d\d)", essence)
+        what = f"the certificate at {path[1]}" if path else "the certificate the consumer presents"
+        plan.update({
+            "title": "Renew the certificate that expired, then restart the consumer",
+            "summary": ("The credential reached its expiry date and nobody changed anything, so there is no change to undo. "
+                        "A restart on its own fails the same way. The certificate has to be renewed by whoever owns it, and that "
+                        "is a change to a platform like any other: it needs a person, and it stops here until one signs."),
+            "change": {"do": [f"Renew {what}" + (f", which expired on {date[1]}" if date else "") + ", with whoever owns it",
+                              "Install the renewed certificate where the consumer reads it, keeping the same host and name",
+                              "Restart the job so it presents the renewed certificate",
+                              "Re-run the failed day",
+                              "Check the next scheduled run"],
+                       "where": _where(report, ids), "why": (root or {}).get("statement", ""), "evidence": ids},
+            "alternatives": [{"title": "Wait for the owner to renew it and change nothing here",
+                              "do": "page the certificate's owner, hold the job, and re-run when the renewed certificate is in place",
+                              "tradeoff": "no change to this platform, but the job stays down until another team acts"},
+                             {"title": "Point the consumer at a second endpoint that still has a valid certificate",
+                              "do": "switch the host, if a second one exists, and watch it",
+                              "tradeoff": "moves the failure rather than fixing it, and needs the same checks on the other side"}],
+            "risks": [_risk("the renewed certificate has a different chain or host name than the consumer expects", "medium", "high",
+                            "run the failed day by hand before letting the schedule continue", ids),
+                      _risk("another consumer reads the same certificate file", "medium", "medium",
+                            "list the consumers of this file before replacing it", ids),
+                      _risk("the renewal waits on a third party and the outage lasts", "high", "medium",
+                            "say so to whoever owns the pipeline, and give the expected time rather than a restart loop", ids)],
+            "rollback": _rollback(ids, "keep the expired certificate file until the next scheduled run is green; nothing else changed"),
+        })
+    elif kind == "revert_change":
         item = cited[0] if cited else {"source": "", "locator": "", "quote": ""}
         what, before, after = _before_after(item["quote"])
         how = _mechanism(item, report)

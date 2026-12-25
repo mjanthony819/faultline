@@ -259,6 +259,7 @@ def describe_root(case, root, ranked, verdict, gaps, book):
         root.record.fields.get("nature") if root.kind == "change" else None, "A change caused this.")
     statement = {"change": f"{opening} {change}", "source_change": f"The incoming data changed: {root.title}",
                  "condition": f"The failure began here: {root.title}",
+                 "expiry": f"The credential expired: {root.title}",
                  "setting": f"A setting disagrees with this failure: {root.title}"}[root.kind]
     if verdict["kind"] == "rule":
         statement = f"The alert rule changed, not the data. {change}"
@@ -266,7 +267,7 @@ def describe_root(case, root, ranked, verdict, gaps, book):
         statement = f"The alert is about the check, not the data. {statement}"
     if root.kind == "condition":
         statement += ". The evidence shows what failed, but not what caused it"
-    if root.kind == "setting" and getattr(root, "contradiction", None):
+    if root.kind in ("setting", "expiry") and getattr(root, "contradiction", None):
         statement += f" ({root.contradiction[0]})"
     return {"statement": statement, "ref": root.ref, "type": root.kind, "time": iso(root.time), "confidence": value, "level": level,
             "evidence": book.cite(root.cites)}, None
