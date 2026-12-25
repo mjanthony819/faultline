@@ -170,6 +170,9 @@ HINTS = [("ticket", r"past|prior|previous|histor|ticket|postmortem|post_mortem|k
          ("config", r"config|conf|settings|topology|lineage|dependenc|contract|schema|manifest")]
 
 
+CHANGE_SECTION = re.compile(r"^(?:renamed|renames|moved|moves|dropped|removed|deprecated|retired)$", re.I)
+
+
 def words(name):
     """RotateSecret -> 'Rotate Secret', set_iam_policy -> 'set iam policy'."""
     return re.sub(r"[_\-./]+", " ", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(name)))
@@ -222,6 +225,7 @@ def classify(flat, hint):
         return "change"
     if keys & {"root_cause", "rca", "resolution", "postmortem", "resolved_at", "lessons"} or hint == "ticket":
         return "ticket"
+
     if keys & {"metric", "metric_name", "series"} and keys & {"value"} and time and not keys & {"threshold", "severity", "rule"}:
         return "metric"
     if keys & {"threshold", "alert", "alert_id", "alert_name", "alertname", "rule", "condition", "policy_name"} or hint == "alert":
@@ -257,6 +261,10 @@ def change_title(flat):
     """What was done, to what, by whom, using whichever of these the entry records."""
     said = pick(flat, MESSAGE_KEYS) or pick(flat, ("change", "changes"))
     moved = before_after(flat)
+    pair = (pick(flat, ("from", "old", "previous")), pick(flat, ("to", "new", "current")))
+    if pair[0] and pair[1] and not moved:
+        # A catalog record of something being renamed reads as a sentence, not as two settings.
+        said = f"{pair[0]} renamed to {pair[1]}"
     if moved:
         said = (f"{said}: " if said else "") + "{} went from {} to {}".format(*moved)
     method, verb = pick(flat, ("methodname", "method", "operation", "eventname")), pick(flat, ACTION_KEYS)
@@ -536,7 +544,9 @@ class Loader:
             if has_records and shallow and pointer == "" and pick(shallow, MESSAGE_KEYS + ("severity",)):
                 self.object(name, where(pointer), shallow, hint or "alert")
             for key, item in value.items():
-                self.walk(name, item, lines, f"{pointer}/{key}", hint_for(key) or hint, base)
+                # A catalog section called "renamed" or "dropped" holds records of a change, not settings.
+                named_change = CHANGE_SECTION.match(str(key))
+                self.walk(name, item, lines, f"{pointer}/{key}", hint_for(key) or ("change" if named_change else hint), base)
         elif isinstance(value, list):
             objects = [(where(f"{pointer}/{i}"), v) for i, v in enumerate(value) if isinstance(v, dict)]
             if len(objects) >= 5 and not any(classify(flatten(v), hint) for _, v in objects[:20]):

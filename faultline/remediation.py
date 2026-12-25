@@ -94,6 +94,11 @@ def _patched_file(quote):
     return found.group(1) if found else ""
 
 
+# An object that moved: "<name> renamed to <name>" or "<name> moved to <name>". A diff that says "replaced by"
+# is not this, and a change that only renames a variable is not either.
+RENAMED = re.compile(r"\b[\w.$-]+\s+(?:was\s+)?(?:renamed|moved)\s+to\s+[\w.$-]+|\brenamed\s+to\b", re.I)
+
+
 def _named_field(statement):
     """The field a cause statement names, when it says "field sub_hub appeared" without quoting it."""
     found = re.search(r"\b(?:field|column)\s+`?([A-Za-z_][\w.\[\]]*)`?", statement or "")
@@ -305,6 +310,11 @@ def _plan(report):
         ids = list(verdict["reasons"][0].get("evidence") or [])
     gaps = list(report.get("missing_evidence") or [])
     cited = _cited(report, ids)
+    # An object that was renamed or dropped upstream is followed, not reverted: the old name is gone.
+    renamed = kind == "revert_change" and bool(RENAMED.search(" ".join(
+        [(root or {}).get("statement") or ""] + [i["quote"] for i in cited])))
+    if renamed:
+        kind = "align_contract"
     plan = {"schema": SCHEMA, "incident": report.get("incident"), "agent_version": __version__,
             "diagnosis": {"verdict": verdict.get("decision"), "root_cause": (root or {}).get("statement"),
                           "confidence": (root or {}).get("confidence")},
@@ -395,6 +405,33 @@ def _plan(report):
             "rollback": _rollback(ids, f"re-apply the change that was reverted" + (f" ({after})" if after else "")
                                       + " and re-run the step"),
         })
+    elif kind == "align_contract" and renamed:
+        moved = re.search(r"\b([\w.$-]+)\s+(?:renamed to|moved to|replaced by)\s+([\w.$-]+)", " ".join(
+            [(root or {}).get("statement") or ""] + [i["quote"] for i in cited]), re.I)
+        old_name, new_name = (moved.group(1), moved.group(2)) if moved else (None, None)
+        plan.update({
+            "title": (f"Point the consumers at {new_name}, which is where {old_name} went" if new_name
+                      else "Point the consumers at the new name, and stop using the old one"),
+            "summary": ("The object was renamed or dropped upstream. Reverting it is not possible from here: the old name "
+                        "is gone. Every consumer has to be pointed at the new one, and the change is a code or model edit."),
+            "change": {"do": ([f"Find every model, job or query that reads {old_name}" if old_name else
+                               "Find every model, job or query that reads the old name",
+                               f"Point them at {new_name}" if new_name else "Point them at the new name",
+                               "Re-run the model that failed",
+                               "Check the next scheduled run"]),
+                       "where": _where(report, ids), "why": (root or {}).get("statement", ""), "evidence": ids},
+            "alternatives": [{"title": "Ask upstream to keep the old name as a view",
+                              "do": "ask for a compatibility view under the old name while the consumers move",
+                              "tradeoff": "buys time, but it is a second object to maintain and it can be dropped again"}],
+            "risks": [_risk("another consumer still reads the old name and is failing quietly", "medium", "high",
+                            "search the folder for the old name before changing only one consumer", ids),
+                      _risk("the new name has a different shape, not only a different name", "medium", "medium",
+                            "compare the columns before pointing anything at it", ids)],
+            "rollback": _rollback(ids, "point the consumer back at the old name, if upstream restores it"),
+        })
+        plan["validation"] = _validation(report, ids)
+        plan["evidence"] = cited
+        return plan
     elif kind == "align_contract":
         field = (_backticked((root or {}).get("statement", "")) or _backticked(" ".join(i["quote"] for i in cited))
                  or [_named_field((root or {}).get("statement", ""))] or [None])[0]
