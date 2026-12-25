@@ -109,7 +109,7 @@ To try it, install [Ollama](https://ollama.com), then run `ollama pull qwen3:4b`
 - Tested only on Windows 11 with Python 3.12.10. The code is meant to run on Linux and macOS, but nobody has tried it there.
 - A log of 300,000 lines took 37 seconds.
 - A planted attribution is outvoted when the evidence contradicts it, but reading is not perfect: in one of the four planted incidents it missed the `OSError` line that named the cause.
-- On classes it has never seen it detects well and explains unevenly: the ninth set, written after everything here and run once, came back verdict 6/6, failure domain 3/6, root cause 4/6. The first run of each set is in [RESULTS.md](docs/RESULTS.md), including the ones that are worse.
+- On classes it has never seen it detects well and explains unevenly: the ninth set, written after everything here and run once, came back verdict 6/6, failure domain 3/6, root cause 4/6 (a later non-blind re-run, after one reader gap was closed, is in RESULTS.md). The first run of each set is in [RESULTS.md](docs/RESULTS.md), including the ones that are worse.
 - It finds causes that leave a trace in what it is given. It cannot query a live platform.
 - It does not add up usage across clients that share a key, or notice that a monitor's clock is wrong. Both are misses in the final set.
 
@@ -119,7 +119,7 @@ To try it, install [Ollama](https://ollama.com), then run `ollama pull qwen3:4b`
 |---|---|
 | `faultline/` | The agent |
 | `lab/` | The pipeline that gets broken, the incidents and their answer keys, and the scorer |
-| `tests/` | 178 tests |
+| `tests/` | 180 tests |
 | `docs/` | [Design](docs/DESIGN.md), [the second half](docs/REMEDIATION.md), [results](docs/RESULTS.md), [models, prompts, seeds and configuration](docs/MODELS.md), [declaration of models, tools and totals](docs/DECLARATION.md), and the raw blind results |
 | `examples/` | Finished investigations |
 
