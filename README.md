@@ -117,7 +117,7 @@ To try it, install [Ollama](https://ollama.com), then run `ollama pull qwen3:4b`
 |---|---|
 | `faultline/` | The agent |
 | `lab/` | The pipeline that gets broken, the incidents and their answer keys, and the scorer |
-| `tests/` | 161 tests |
+| `tests/` | 171 tests |
 | `docs/` | [Design](docs/DESIGN.md), [the second half](docs/REMEDIATION.md), [results](docs/RESULTS.md), [models, prompts, seeds and configuration](docs/MODELS.md), [declaration of models, tools and totals](docs/DECLARATION.md), and the raw blind results |
 | `examples/` | Finished investigations |
 
