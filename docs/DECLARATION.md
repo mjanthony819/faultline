@@ -34,6 +34,7 @@ All vocabulary, weights, limits and the Level 2 settings are in [`faultline/know
 | Model use in Level 2 | None. The recommendation and the package are rules |
 | Anything applied | Nothing, ever. `approval.apply()` raises and the read-only guard is still on |
 | New lab set | `lab/scenarios_sixth.py`, six incidents written by hand, with their answer keys outside the folders |
+| New lab set (2) | `lab/scenarios_seventh.py`, four incidents that plant a false attribution in a ticket, a log line, a chat and an unrelated deploy |
 | New scorer | `lab/level2.py`: scores the kind of change, the thing to touch, blast radius, checks, rollback and refusal, against a key written from how each incident was broken, with three baselines |
 
 ## Optional model
