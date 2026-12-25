@@ -1,5 +1,6 @@
 """Dependency tracing and anomaly detection on small folders."""
 import json
+import unittest
 
 from faultline.anomaly import Signal, find_anomalies
 from faultline.evidence import load
@@ -76,3 +77,13 @@ class AnomalyTest(FolderCase):
         self.put("app.log", "\n".join(lines) + "\n")
         burst = [a for a in self.find() if a.kind == "burst"][0]
         self.assertEqual((burst.before, burst.after), (3, 40))
+
+
+class AddressRangeTest(unittest.TestCase):
+    """The one contradiction the reader checks by shape: an address outside the configured range."""
+
+    def test_an_address_inside_and_outside_a_range(self):
+        from faultline.reasoning import in_range
+        self.assertTrue(in_range("10.4.18.7", "10.4.18.0/24"))
+        self.assertFalse(in_range("10.4.19.7", "10.4.18.0/24"))
+        self.assertFalse(in_range("not-an-address", "10.4.18.0/24"))

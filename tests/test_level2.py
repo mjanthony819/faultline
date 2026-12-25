@@ -6,7 +6,7 @@ from pathlib import Path
 from lab import level2
 from lab.build import load
 
-KINDS = {"revert_change", "use_new_credential", "align_contract", "restart_step", "restore_threshold",
+KINDS = {"revert_change", "use_new_credential", "align_contract", "restart_step", "fix_setting", "restore_threshold",
          "restore_check", "no_change", "none", "collect_evidence"}
 
 

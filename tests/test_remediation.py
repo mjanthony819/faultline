@@ -237,3 +237,22 @@ class RenameTest(unittest.TestCase):
         r["root_cause"]["statement"] = "A change caused this. In dock_planner/plan.py, 4 line(s) were replaced by 2"
         r["evidence"]["E2"]["quote"] = "-    docks = open_docks(hub)\n+    return []"
         self.assertEqual(remediation.build(r)["kind"], "revert_change")
+
+
+class SettingTest(unittest.TestCase):
+    """A setting the failure contradicts is corrected by its owner, not reverted."""
+
+    def test_a_contradicted_setting_gets_a_setting_plan(self):
+        r = report(root_cause={"statement": "A setting disagrees with this failure: partner_ingest.allowed_cidrs[0] = 10.4.18.0/24",
+                               "ref": "config/allowlist.yaml:partner_ingest.allowed_cidrs[0]", "type": "setting",
+                               "time": None, "confidence": 0.71, "level": "medium", "evidence": ["E2"]},
+                   evidence={"E1": {"source": "logs/api.log", "locator": "L2",
+                                    "quote": "403 Forbidden: source address 10.4.19.7 is not in the allow-list"},
+                             "E2": {"source": "config/allowlist.yaml", "locator": "#/partner_ingest/allowed_cidrs/0",
+                                    "quote": "partner_ingest.allowed_cidrs[0] = 10.4.18.0/24"}})
+        plan = remediation.build(r)
+        self.assertEqual(plan["kind"], "fix_setting")
+        self.assertIn("10.4.18.0/24", plan["title"])
+        self.assertIn("owner", " ".join(plan["change"]["do"]).lower())
+        self.assertIn("put the setting back", plan["rollback"]["how"])
+        self.assertFalse(plan["applied"])
