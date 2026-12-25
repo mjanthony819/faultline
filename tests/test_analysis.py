@@ -94,6 +94,36 @@ class ScheduleTest(unittest.TestCase):
         self.assertIsNone(cron_covers("not a cron", sunday))
 
 
+class RetryCountTest(unittest.TestCase):
+    """The third contradiction the reader checks by shape: the attempt count in the log against the retry
+    number a change set. Four attempts is three retries."""
+
+    def test_the_count_in_the_failure_is_the_number_the_change_set(self):
+        from faultline.reasoning import Candidate, retry_count
+        c = Candidate("change", "CHG0512", "Retry the load when it is slow", None,
+                      "change_requests.yaml\n  diff: |\n    --- a/config/pipeline.toml\n    +++ b/config/pipeline.toml\n"
+                      "    @@ -3 +3 @@\n    -max_retries = 0\n    +max_retries = 3\n",
+                      set(), [("change_requests.yaml", "CHG0512", None)])
+
+        class Case:
+            attempts = 4
+
+        found = retry_count(Case(), c)
+        self.assertIsNotNone(found)
+        self.assertEqual(found.outcome, "supports")
+        self.assertIn("max_retries = 3", found.finding)
+
+        Case.attempts = 3  # two retries: this change set three, so it does not explain the count
+        self.assertIsNone(retry_count(Case(), c))
+
+    def test_attempts_are_read_from_the_failure_and_bounded(self):
+        from faultline.reasoning import attempts_in
+        self.assertEqual(attempts_in("write timed out after 400 s, attempt 1 of 4"), 4)
+        self.assertIsNone(attempts_in("client gave up after 3 attempts"))
+        self.assertIsNone(attempts_in("attempt 1 of 99"))
+        self.assertIsNone(attempts_in(""))
+
+
 class AddressRangeTest(unittest.TestCase):
     """The one contradiction the reader checks by shape: an address outside the configured range."""
 
