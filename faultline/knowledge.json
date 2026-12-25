@@ -525,6 +525,7 @@
     "about": "Settings for the second half. They are about kinds of change, never about an incident.",
     "watch_runs": 2,
     "abort_margin": 0.1,
+    "change_at": 0.55,
     "kinds": [
       "revert_change",
       "use_new_credential",
@@ -533,6 +534,7 @@
       "restore_threshold",
       "restore_check",
       "no_change",
+      "collect_evidence",
       "none"
     ],
     "by_cause": {

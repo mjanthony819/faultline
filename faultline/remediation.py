@@ -29,6 +29,10 @@ ABORT_MARGIN = KNOW.get("remediation", {}).get("abort_margin", 0.1)
 ESSENCE = ("A change caused this. ", "The incoming data changed: ", "Unusual activity came just before this: ",
            "The failure began here: ", "A change that was announced beforehand took effect: ")
 
+# The kinds that touch a platform, and so need the cause to clear a bar before one is proposed.
+ACTING = ("revert_change", "use_new_credential", "align_contract", "restore_threshold", "restore_check")
+CHANGE_AT = KNOW.get("remediation", {}).get("change_at", 0.55)
+
 
 def _cited(report, ids):
     """The evidence items behind a claim, in report order."""
@@ -56,10 +60,16 @@ def _backticked(text):
     return [w.strip() for w in re.findall(r"`([^`]{1,80})`", text or "") if w.strip()]
 
 
+def _unescape(quote):
+    """A patch can also arrive escaped inside a JSON string, which is how a merge request keeps it."""
+    return (quote or "").replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t")
+
+
 def _diff(quote):
     """Removed and added lines, when the cited text is a patch."""
-    minus = [l[1:].strip() for l in (quote or "").splitlines() if l.startswith("-") and not l.startswith("---") and l[1:].strip()]
-    plus = [l[1:].strip() for l in (quote or "").splitlines() if l.startswith("+") and not l.startswith("+++") and l[1:].strip()]
+    text = _unescape(quote)
+    minus = [l[1:].strip() for l in text.splitlines() if l.startswith("-") and not l.startswith("---") and l[1:].strip()]
+    plus = [l[1:].strip() for l in text.splitlines() if l.startswith("+") and not l.startswith("+++") and l[1:].strip()]
     return minus, plus
 
 
@@ -71,17 +81,35 @@ def _before_after(quote):
     """
     minus, plus = _diff(quote)
     if minus and plus:
-        return minus[0], minus[0], plus[0]
-    pair = re.search(r"([\w ._/-]{0,40}?)\s*([\w.\-/:]+)\s*(?:->|\u2192|became|changed to)\s*([\w.\-/:]+)", quote or "")
+        return None, minus[0], plus[0]
+    pair = re.search(r"([\w ._/-]{0,40}?)\s*([\w.\-/:=\"]+)\s*(?:->|\u2192|became|changed to)\s*([\w.\-/:=\"]+)", _unescape(quote))
     if pair:
-        return pair.group(1).strip(" ,;"), pair.group(2), pair.group(3)
+        return (pair.group(1).strip(" ,;`"), pair.group(2).strip('"`'), pair.group(3).strip('"`'))
     return None, None, None
+
+
+def _patched_file(quote):
+    """The file a patch changes, from its own header, for when the evidence wraps a patch inside a record."""
+    found = re.search(r"---\s+a/(\S+)", _unescape(quote))
+    return found.group(1) if found else ""
+
+
+def _change_id(ref, item):
+    """The number a person would use to find the change again: a change request, a merge request, a ticket."""
+    if re.fullmatch(r"\d{2,6}", str(ref or "")):
+        return str(ref)
+    text = f"{ref or ''} {_unescape(item.get('quote'))[:400]}"
+    for pattern in (r"\b(CHG[-\s]?\d{2,6})\b", r"\b(?:iid|change|number|cr|ticket)\D{0,4}(\d{2,6})\b"):
+        found = re.search(pattern, text, re.I)
+        if found:
+            return found.group(1)
+    return ""
 
 
 def _mechanism(item, report):
     """How the change was made, because a rollback is done differently for a commit, a deployment or a setting."""
     source, locator, quote = (item.get("source") or "").lower(), item.get("locator") or "", item.get("quote") or ""
-    if locator.startswith("@") or re.search(r"\bcommit [0-9a-f]{7,40}\b|^Author:|diff --git", quote, re.I | re.M):
+    if locator.startswith("@") or re.search(r"\bcommit [0-9a-f]{7,40}\b|^Author:|diff --git|\"(?:iid|merge_request)\"", quote, re.I | re.M):
         return "commit"
     if re.search(r"rotat\w*|revok\w*|disable\w*key|credential|secret", quote, re.I):
         return "credential"
@@ -198,6 +226,70 @@ def _risk(text, likelihood, impact, mitigation, evidence=()):
 
 
 def build(report):
+    """The recommendation for one diagnosis, with the bar that stops a weak diagnosis from acting.
+
+    A change to a platform is proposed only when the cause clears CHANGE_AT. Below it the package
+    asks for the evidence that would settle the question, and keeps the change it would have made
+    in the package as something to look at, not something to approve.
+    """
+    plan = _plan(report)
+    root = report.get("root_cause") or {}
+    if plan["kind"] in ACTING and (root.get("confidence") is None or root.get("confidence") < CHANGE_AT):
+        return _decline(plan, report)
+    return plan
+
+
+def _gaps_for(report, plan):
+    """The evidence that would settle this, named. The report's own gaps first, then what this plan needed."""
+    gaps = [g for g in (report.get("missing_evidence") or []) if g]
+    if plan.get("note"):
+        gaps.append("The value the change replaced, read from the change record itself (" + str(plan["note"]).rstrip(".") + ").")
+    if len(plan.get("evidence") or []) < 2:
+        gaps.append("A second source that ties this change to the failure: the failing run's own logs, or the previous "
+                    "version run on the same input.")
+    if not gaps:
+        gaps.append("The change record's own diff, and the failing run's logs from the same hour.")
+    return list(dict.fromkeys(gaps))
+
+
+def _decline(plan, report):
+    """Turn a change that rests on a weak cause into a request for the evidence that would settle it."""
+    confidence = (report.get("root_cause") or {}).get("confidence")
+    gaps, ids = _gaps_for(report, plan), list(plan["change"].get("evidence") or [])
+    out = dict(plan)
+    out["kind"] = "collect_evidence"
+    out["would_be"] = {
+        "kind": plan["kind"], "title": plan["title"],
+        "first_step": (plan["change"]["do"] or [""])[0],
+        "why_not_yet": (f"The cause is named with {confidence:.0%} confidence" if confidence is not None
+                        else "The cause is not named with a confidence at all")
+        + f", below the {CHANGE_AT:.0%} this project requires before it proposes a change to a platform.",
+    }
+    out["title"] = "Collect the evidence that would settle this, before changing anything"
+    out["summary"] = ("The evidence points at a cause, but not firmly enough to change a platform on. "
+                      "The change that would follow from it is recorded below as a lead, not as a proposal. "
+                      "Each item of missing evidence is named, so the next step is a specific ask rather than another look.")
+    out["change"] = {"do": [f"Collect: {g}" for g in gaps] +
+                           ["Run `python -m faultline remediate` again on the same folder with that evidence in it",
+                            "Only then consider the change this package would have proposed"],
+                     "where": plan["change"].get("where") or [], "why": plan["change"].get("why") or "", "evidence": ids}
+    out["alternatives"] = []
+    out["risks"] = [_risk("acting on a cause this weak", "high", "high",
+                          "wait for the evidence named above; a wrong revert costs more than a day of delay", ids),
+                    _risk("the incident continues while the evidence is collected", "high", "medium",
+                          "mitigate without changing the pipeline: restart the failed step, page the owner, or fail over", ids)]
+    out["validation"] = {
+        "checks": [{"check": f"The cause can be named at {CHANGE_AT:.0%} or better",
+                    "how": "run the same investigation again with the collected evidence in the folder",
+                    "expected": "the package proposes a change, or says again that it cannot", "evidence": []}],
+        "watch": "one re-run of the investigation",
+        "abort_if": ["the new evidence does not move the confidence at all"],
+    }
+    out["rollback"] = _rollback(ids, "nothing was changed, so there is nothing to undo", "none, there is nothing to undo")
+    return out
+
+
+def _plan(report):
     """The recommendation for one diagnosis. Pure: it reads the report and returns a document."""
     kind = kind_of(report)
     root = report.get("root_cause")
@@ -255,14 +347,19 @@ def build(report):
             plan["validation"] = _validation(report, ids)
             plan["evidence"] = cited
             return plan
+        number = _change_id(ref, item)
+        path = item.get("source") or ""
         if how == "commit" and sha:
             first = f"Revert commit {sha[:12]}"
-        elif how == "deploy":
-            first = (f"Roll {service} back to {before}" if before else f"Roll {service} back to its previous version")
+        elif how == "deploy" and before:
+            first = f"Roll {service} back to {before}"
         elif what and before:
             first = f"Set {what} back to {before}"
         elif before:
-            first = f"Put {before} back"
+            target = _patched_file(item.get("quote")) or path
+            first = (f"Put the removed line back in {target}: `{before}`" if target else f"Put `{before}` back")
+        elif number:
+            first = f"Revert change {number}" + (f" (its diff is in {path})" if path else "")
         else:
             first = "Put the change back the way it was"
         if not before and how != "commit":
@@ -385,7 +482,7 @@ def build(report):
         plan.update({
             "title": "No change recommended on this evidence",
             "summary": "The evidence is too weak to name a cause. A change now would be a guess.",
-            "change": {"do": ["Collect the evidence listed below", "Investigate again with it", "Only then consider a change"],
+            "change": {"do": [f"Collect: {g}" for g in gaps] + ["Investigate again with it", "Only then consider a change"],
                        "where": [], "why": "no cause was established", "evidence": ids},
             "alternatives": [],
             "risks": [_risk("the incident continues while evidence is collected", "high", "medium",
@@ -413,6 +510,10 @@ def markdown(plan):
     say(f"| Recommendation | {plan['kind']} |")
     say(f"| Diagnosis | {plan['diagnosis']['verdict'] or 'unknown'}, cause: {plan['diagnosis']['root_cause'] or 'not established'} |")
     say(f"| Applied | **No.** Nothing has been changed. This is a proposal for a person. |\n")
+    if plan.get("would_be"):
+        say(f"| The change this would have proposed | {plan['would_be']['kind']}: {plan['would_be']['first_step']} |")
+        say(f"| Why it is not proposed | {plan['would_be']['why_not_yet']} |")
+        say("")
 
     say("## The change\n")
     for n, step in enumerate(plan["change"]["do"], 1):

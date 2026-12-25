@@ -28,7 +28,7 @@ class DecisionInvalid(ValueError):
 
 def _canonical(plan):
     """Everything a person is approving, in one stable string."""
-    body = {k: plan.get(k) for k in ("kind", "change", "alternatives", "risks", "impact", "validation", "rollback", "incident")}
+    body = {k: plan.get(k) for k in ("kind", "change", "alternatives", "risks", "impact", "validation", "rollback", "incident", "would_be")}
     return json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -48,6 +48,7 @@ def package(plan, now=None):
         "kind": plan.get("kind"),
         "title": plan.get("title"),
         "summary": plan.get("summary"),
+        "would_be": plan.get("would_be"),
         "change": plan.get("change"),
         "alternatives": plan.get("alternatives") or [],
         "risks": plan.get("risks") or [],
@@ -151,6 +152,10 @@ def markdown(pkg, rec=None):
         f"state: **{(rec or pkg['decision'])['state']}**\n")
     say(f"### {pkg['title']}\n")
     say(f"{pkg['summary']}\n")
+    if pkg.get("would_be"):
+        lead = pkg["would_be"]
+        say(f"> **The change this would have proposed, and does not:** {lead['kind']}, first step "
+            f"\"{lead['first_step']}\". {lead['why_not_yet']}\n")
     say("## What you are approving\n")
     for n, step in enumerate(pkg["change"]["do"], 1):
         say(f"{n}. {step}")
