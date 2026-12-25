@@ -161,3 +161,20 @@ class InvestigateTest(FolderCase):
             self.assertTrue(step["why"] and step["tool"] and step["result"])
         cited = {e for s in r["causal_chain"] for e in s["evidence"]}
         self.assertTrue(cited <= {e for s in self.trace for e in s["evidence"]})
+
+    def test_a_false_alarm_from_growth_says_so(self):
+        """A number that has climbed for weeks is a false alarm with a reason, not an unexplained one."""
+        rows = ["date,table,metric,value"]
+        value = 1000.0
+        for d in range(1, 22):
+            value *= 1.04
+            rows.append(f"2026-12-{d:02d},mart.orders,row_count,{value:.0f}")
+        self.put("metrics/rows.csv", "\n".join(rows) + "\n")
+        self.put("monitoring.yaml", "checks:\n  - name: mart_orders_out_of_range\n    table: mart.orders\n"
+                                    "    metric: row_count\n    max: 1800\n")
+        self.put("alert.json", {"alert": "mart_orders_out_of_range", "table": "mart.orders", "metric": "row_count",
+                                "observed": 2281, "threshold": 1800, "fired_at": "2026-12-21T02:00:00Z", "severity": "medium"})
+        report = self.run_it()
+        self.assertEqual(report["verdict"]["decision"], "false_alarm")
+        self.assertIn("rose steadily", report["root_cause"]["statement"])
+        self.assertIn("growth", report["root_cause"]["statement"])
