@@ -59,6 +59,17 @@ KEYS = {
     "eighth-quota": {"kinds": ("restart_step", "fix_setting"), "targets": ("quota",), "touches": ("fact_shipments",)},
     "eighth-renamed-table": {"kinds": ("align_contract",), "targets": ("orders_v2",), "touches": ("mart.shipments",)},
     "eighth-growth": {"kinds": ("no_change", "restore_threshold"), "targets": ("growth", "launch", "1800"), "touches": ()},
+    # The ninth set, written after the eighth was fixed. Keys written before the run.
+    # Two of these are written so that declining is the right answer.
+    "ninth-partner-silent": {"kinds": ("none", "collect_evidence"), "targets": (), "touches": ()},
+    "ninth-two-changes": {"kinds": ("none", "collect_evidence"), "targets": (), "touches": ()},
+    "ninth-unit-mix": {"kinds": ("restore_threshold", "restore_check", "no_change", "fix_setting"),
+                       "targets": ("unit", "seconds", "latency"), "touches": ()},
+    "ninth-expired-credential": {"kinds": ("use_new_credential", "fix_setting"),
+                                 "targets": ("expire", "certificate", "2026-12-16"), "touches": ("billing-sync",)},
+    "ninth-retry-doubled": {"kinds": ("revert_change", "fix_setting"), "targets": ("max_retries", "retr"),
+                            "touches": ("staging.shipments",)},
+    "ninth-pii-column": {"kinds": ("align_contract",), "targets": ("consignee_email", "email"), "touches": ("staging.scans",)},
 }
 
 ROLLBACK_WORDS = {
