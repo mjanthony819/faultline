@@ -416,3 +416,41 @@ The new plan kind is `fix_setting`: the setting is corrected by whoever owns it,
 process, and the package still changes nothing itself. Two risks come with it and both are in the package:
 the setting may be shared with another job, and the failure may be a symptom that happens to sit next to a
 setting.
+
+### The other two shapes: a quota, and a schedule with no run on the day
+
+The same contradiction pattern, applied twice more:
+
+- **A quota**: the failure says storage or capacity is exhausted, a setting holds the limit, and the storage in
+  use is at or over it. The used figure comes from a metric series, or from a daily series handed over as
+  settings (`2026-12-12.used_gb = 952`).
+- **A schedule**: the failure says a run never happened, a setting holds a five-field cron expression, and that
+  expression has no run on the day of the failure. The day-of-week field is checked, which is the field that
+  decides whether a daily job runs at all.
+
+A contradicted setting is also evidence about *where* the trouble is, so the graph's distance test is not
+applied to it, and the failing step it explains is marked as already explained rather than as a cause of its
+own. Both of those are what makes the setting win instead of sitting behind a symptom at 2.5 points.
+
+| Eighth set, non-blind | First run | After the rename fix | After the three contradictions |
+|---|---|---|---|
+| Verdict | 6/6 | 6/6 | 6/6 |
+| Failure domain | 3/6 | 3/6 | 3/6 |
+| Root cause | **1/6** | 2/6 | **4/6** |
+| Kind of change | 2/6 | 3/6 | **5/6** |
+| The thing to touch named | 1/6 | 2/6 | **4/6** |
+| Acted below the 55% bar | 0 | 0 | 0 |
+
+Fifth and sixth sets: unchanged at 14/21 kind and 14/21 naming after all three.
+
+What is still wrong on this set, and it is now the domain rather than the cause:
+
+- `eighth-cron-skipped` and `eighth-renamed-table` come back "Not classified".
+- `eighth-quota` comes back as an API failure, which it is not.
+- `eighth-allowlist` names the setting but not the address the failure refused, and the key wants the address.
+- `eighth-growth` is called a false alarm with no cause named, which is right about the verdict and silent
+  about why.
+
+One correction to the answer key, made without touching any evidence: the key's prose for
+`eighth-cron-skipped` said "Saturday's run", and 2026-12-20 is a Sunday. The word is fixed in
+`lab/scenarios_eighth.py`; no file inside the incident folder changed, and the run above is the same evidence.
