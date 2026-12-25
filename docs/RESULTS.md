@@ -484,3 +484,33 @@ Fifth and sixth sets: unchanged at 14/21 kind and 14/21 naming.
 The one remaining root-cause miss on this set is `eighth-growth`: the verdict is right (a false alarm) and no
 cause is named, while the folder holds three weeks of steady growth and a limit set in August. A false alarm
 should say why it is one, and that is the next piece.
+
+### A false alarm now says why it is one
+
+The last eighth-set miss was `eighth-growth`: the verdict was right (a false alarm) and nothing was said about
+why, while the folder held three weeks of steady growth and a limit set in August. A false alarm with no reason
+is a shrug; it should name the reason it is one.
+
+The check is the series' own shape: five or more readings, at least 80% of them higher than the one before, and
+a last reading at least 20% above the first. When that holds, the false alarm's cause is the trend, measured:
+
+> The number behind the alert rose steadily, a growth of about 4.0% a day: 1,040 on 2026-12-01 to 2,281 on
+> 2026-12-21, while the alert's limit is 1,800. Nothing failed; the limit is older than the growth.
+
+The planned-event explanation is checked first, so a holiday or a maintenance window is still named as itself.
+The plan for this kind is `no_change`, as it was for any false alarm.
+
+| Eighth set, non-blind | First run | Now |
+|---|---|---|
+| Verdict | 6/6 | 6/6 |
+| Failure domain | 3/6 | 6/6 |
+| Root cause | 1/6 | **6/6** |
+| Kind of change | 2/6 | 5/6 |
+| The thing to touch named | 1/6 | 4/6 |
+| Acted below the 55% bar | 0 | 0 |
+
+**Read the last column carefully.** 6/6 on this set is not evidence that the agent handles unseen failure
+classes; it is evidence that six specific classes, once seen, can be fixed in general ways. The honest number
+for "does it generalise" is the first run: **verdict 6/6, domain 3/6, root cause 1/6**, published above before
+anything was changed. The way to test generalisation again is another set written after this one and run once,
+not this table.
