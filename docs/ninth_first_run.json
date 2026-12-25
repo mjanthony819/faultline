@@ -1,0 +1,61 @@
+{
+  "set": "ninth",
+  "agent": "blind9-frozen (a081c7a)",
+  "note": "First and only run of the ninth set. Written after the agent was frozen; not edited afterwards.",
+  "incidents": [
+    {
+      "incident": "ninth-expired-credential",
+      "verdict": "real_incident",
+      "domain": "auth_connectivity",
+      "root": "The failure began here: client logged: TLS handshake failed: certificate verify failed: certificate has expired. The evidence shows what failed, but not what caused it",
+      "confidence": 0.54,
+      "kind": "restart_step",
+      "first_step": "Copy the failed run's logs and state somewhere it can be read later (the evidence shows: client logged: TLS handshake failed: certificate verify failed: certificate has expired. The evidence shows...)"
+    },
+    {
+      "incident": "ninth-partner-silent",
+      "verdict": "inconclusive",
+      "domain": "configuration_change",
+      "root": null,
+      "confidence": null,
+      "kind": "none",
+      "first_step": "Collect: No commit, deployment or audit history, so a triggering change can be neither found nor ruled out."
+    },
+    {
+      "incident": "ninth-pii-column",
+      "verdict": "real_incident",
+      "domain": "schema_contract",
+      "root": "The incoming data changed: in landing/scans/scans_2026-12-18.csv, field consignee_email appeared",
+      "confidence": 0.88,
+      "kind": "align_contract",
+      "first_step": "Decide, with the sender, whether `consignee_email` is now part of the contract"
+    },
+    {
+      "incident": "ninth-retry-doubled",
+      "verdict": "real_incident",
+      "domain": "unclassified",
+      "root": "The failure began here: load logged: write timed out after 400 s, attempt 1 of 4. The evidence shows what failed, but not what caused it",
+      "confidence": 0.56,
+      "kind": "restart_step",
+      "first_step": "Copy the failed run's logs and state somewhere it can be read later (the evidence shows: load logged: write timed out after 400 s, attempt 1 of 4. The evidence shows what failed, but not what caus...)"
+    },
+    {
+      "incident": "ninth-two-changes",
+      "verdict": "inconclusive",
+      "domain": "configuration_change",
+      "root": null,
+      "confidence": null,
+      "kind": "none",
+      "first_step": "Collect: No earlier healthy run to compare with, so 'abnormal' rests on the failure messages alone."
+    },
+    {
+      "incident": "ninth-unit-mix",
+      "verdict": "false_alarm",
+      "domain": "data_quality",
+      "root": null,
+      "confidence": null,
+      "kind": "no_change",
+      "first_step": "Close the alert with this diagnosis attached"
+    }
+  ]
+}

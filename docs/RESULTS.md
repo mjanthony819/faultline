@@ -514,3 +514,67 @@ classes; it is evidence that six specific classes, once seen, can be fixed in ge
 for "does it generalise" is the first run: **verdict 6/6, domain 3/6, root cause 1/6**, published above before
 anything was changed. The way to test generalisation again is another set written after this one and run once,
 not this table.
+
+## A ninth set: harder on purpose, run once, and this is the real number
+
+The eighth set was fixed until it scored 6/6. That proves six classes, once seen, can be fixed in general
+ways. It says nothing about classes that have never been seen. So this set was written after all of today's
+changes, with the agent frozen at commit `a081c7a` first, and it is harder on purpose: classes none of the
+earlier sets contain, and **two incidents written so that the honest answer is to decline**.
+
+| Incident | The class | Right answer |
+|---|---|---|
+| `ninth-partner-silent` | the partner's file simply never arrived; nothing failed and nothing says why | **decline**: the cause is outside the folder |
+| `ninth-two-changes` | a code change and a rounding change in the same hour, equally plausible | **decline**: nothing separates them |
+| `ninth-unit-mix` | a monitor comparing milliseconds against a limit written in seconds | false alarm: the check is wrong, the data is fine |
+| `ninth-expired-credential` | a certificate reached its expiry date; nobody changed anything | real: renew it, do not revert anything |
+| `ninth-retry-doubled` | retries switched on for a load that is not idempotent, so rows were written twice | real: undo the retry change |
+| `ninth-pii-column` | the partner added an email column; personal data, and the contract does not mention it | real: settle it at the boundary |
+
+First and only run, published before anything was changed:
+
+| | Result |
+|---|---|
+| Verdict | **6/6** |
+| Failure domain | **3/6** |
+| Root cause | **4/6** |
+| Kind of change | **4/6** |
+| The thing to touch named | **5/6** |
+| Acted on a cause below the bar | **0** |
+| Declined where declining was right | **2/2** |
+
+### What it got right, and what it did not
+
+- **Both declines were right, and both said why.** `ninth-partner-silent` came back inconclusive with no
+  cause named; `ninth-two-changes` the same. No change was proposed for either, and the packages ask for the
+  evidence that would settle them. That is the behaviour this set was written to test.
+- **The personal-data column was caught and named** (`consignee_email`, 88%) and answered with a contract
+  change rather than a revert.
+- **The expired certificate was found but framed as a symptom.** It named the TLS failure and the expiry, at
+  54%, as "the failure began here", and proposed a restart. The right answer is to renew the certificate, not
+  to clear the step. The evidence says "certificate has expired" and the config carries the expiry date, so
+  this is a reader gap: an expiry date in a setting is a cause, and it is the same family as the three
+  contradictions above.
+- **The retry change was not blamed at all.** The change request that switched `max_retries` from 0 to 3 is in
+  the folder, and the log says "attempt 1 of 4" and "1000 rows". The agent named the timeout as the cause and
+  proposed a restart. The word "retr" appears in both the change and the log and it still did not connect them.
+- **The unit mismatch was called a false alarm with no reason**, which is half the answer: the verdict is
+  right and the report does not say that the check is comparing milliseconds with seconds.
+- Two domains are wrong: `ninth-partner-silent` comes back a configuration change, and `ninth-retry-doubled`
+  unclassified.
+
+### Why this table matters more than the eighth
+
+| Set | Written | Verdict | Domain | Root cause |
+|---|---|---|---|---|
+| Fifth (blind) | before the agent was frozen | 14/15 | 14/15 | 9/15 |
+| Eighth, first run | after freezing, six new classes | 6/6 | 3/6 | **1/6** |
+| Eighth, after fixing | same set, non-blind | 6/6 | 6/6 | 6/6 |
+| **Ninth, first run** | after everything above, six harder classes | **6/6** | **3/6** | **4/6** |
+
+The ninth set is the honest measure of where this stands on unseen classes: detection 6/6, explanation 4/6,
+and the two decisions that matter most - whether to act at all - right in every case. It is also the honest
+measure of what a day of fixing bought: 1/6 to 4/6 on a set that is harder than the one that produced the 1/6.
+
+Nothing in this section was fixed in the run that produced it. The first run is in
+[ninth_first_run.json](ninth_first_run.json).
