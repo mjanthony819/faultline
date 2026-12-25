@@ -55,7 +55,7 @@ KEYS = {
     # The eighth set, written after the agent was frozen at blind8-frozen. Keys written before the run.
     "eighth-lag-rebalance": {"kinds": ("revert_change",), "targets": ("session.timeout.ms", "45000"), "touches": ("orders_stream",)},
     "eighth-cron-skipped": {"kinds": ("revert_change",), "targets": ("cron", "1-5", "0 2 * * *"), "touches": ("mart.rollup",)},
-    "eighth-allowlist": {"kinds": ("align_contract", "revert_change"), "targets": ("10.4.19", "allow"), "touches": ("partner_ingest",)},
+    "eighth-allowlist": {"kinds": ("align_contract", "revert_change", "fix_setting"), "targets": ("10.4.19", "allow"), "touches": ("partner_ingest",)},
     "eighth-quota": {"kinds": ("restart_step",), "targets": ("quota",), "touches": ("fact_shipments",)},
     "eighth-renamed-table": {"kinds": ("align_contract",), "targets": ("orders_v2",), "touches": ("mart.shipments",)},
     "eighth-growth": {"kinds": ("no_change", "restore_threshold"), "targets": ("growth", "launch", "1800"), "touches": ()},
@@ -68,6 +68,7 @@ ROLLBACK_WORDS = {
     "restore_threshold": ("put the new limit back", "restore"),
     "restore_check": ("disable the check again", "restore"),
     "restart_step": ("nothing",),
+    "fix_setting": ("put the setting back", "restore"),
     "no_change": ("nothing",),
     "none": ("nothing",),
     "collect_evidence": ("nothing",),
